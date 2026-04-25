@@ -1,0 +1,11 @@
+body {
+    margin: 0px;
+    font-family: Arial;
+}
+header {
+    color: white;
+    background-color: #2f3ec4;
+}
+header h1 {
+    margin: 0px;
+}
