@@ -3,9 +3,13 @@ body {
     font-family: Arial;
 }
 header {
+    display: flex;
     color: white;
-    background-color: #2f3ec4;
+    background-color: #170C79;
+    height: 6vh;
+    align-items: center;
 }
 header h1 {
     margin: 0px;
+    padding: 10px;
 }
