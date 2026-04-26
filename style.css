@@ -8,8 +8,35 @@ header {
     background-color: #170C79;
     height: 6vh;
     align-items: center;
+    margin-bottom: 10px;
 }
 header h1 {
     margin: 0px;
     padding: 10px;
+}
+
+.traffic-light {
+    width: 50px;
+    height: 150px;
+    background-color: black;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    align-items: center;
+}
+.traffic-light .light {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background-color: gray;
+}
+.traffic-light .light.red {
+    background-color: red;
+}
+.traffic-light .light.yellow {
+    background-color: yellow;
+}
+.traffic-light .light.green {
+    background-color: green;
 }
