@@ -55,13 +55,13 @@ function create() {
     g.lineTo(450, 450);
     g.strokePath();
 
-    const car = this.physics.add.sprite(100, 350, 'car');
-    car.setScale(0.5);
+    const car = this.physics.add.sprite(100, 400, 'car');
+    car.setScale(0.3);
     car.setVelocityX(100);
     car.setCollideWorldBounds(true);
     cars.push(car);
 
-    this.stopZone = this.add.zone(450, 350, 40, 120);
+    this.stopZone = this.add.zone(450, 400, 30, 100);
     this.physics.world.enable(this.stopZone);
     this.stopZone.body.setAllowGravity(false);
     this.stopZone.body.moves = false;
