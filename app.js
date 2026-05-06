@@ -1,7 +1,7 @@
 const config = {
     type: Phaser.AUTO,
-    width: 800,
-    height: 600,
+    width: 1600,
+    height: 1600,
     physics: {
         default: 'arcade',
         arcade: {
@@ -31,42 +31,42 @@ function create() {
 
     // Gras
     g.fillStyle(0x4c7a34, 1);
-    g.fillRect(0, 0, 1000, 700);
+    g.fillRect(0, 0, 1600, 1600);
 
     // Weg
     g.fillStyle(0x3a3a3a, 1);
-    g.fillRect(0, 250, 1000, 200);
+    g.fillRect(0, 400, 1600, 320);
 
     // Fietspad
     g.fillStyle(0xb32020, 1);
-    g.fillRect(0,450,1000,50);
+    g.fillRect(0, 720, 1600, 80);
 
     // Wegmarkering middenstreep
     g.lineStyle(4, 0xffffff, 1);
     g.beginPath();
-    g.moveTo(0,350);
-    g.lineTo(1000, 350);
+    g.moveTo(0, 560);
+    g.lineTo(1600, 560);
     g.strokePath();
 
     // Stopstreep
     g.lineStyle(6, 0xffffff, 1);
     g.beginPath();
-    g.moveTo(450, 250);
-    g.lineTo(450, 450);
+    g.moveTo(720, 400);
+    g.lineTo(720, 800);
     g.strokePath();
 
-    const car = this.physics.add.sprite(100, 400, 'car');
+    const car = this.physics.add.sprite(160, 640, 'car');
     car.setScale(0.3);
     car.setVelocityX(100);
     car.setCollideWorldBounds(true);
     cars.push(car);
 
-    this.stopZone = this.add.zone(450, 400, 30, 100);
+    this.stopZone = this.add.zone(720, 640, 48, 160);
     this.physics.world.enable(this.stopZone);
     this.stopZone.body.setAllowGravity(false);
     this.stopZone.body.moves = false;
 
-    this.lightText = this.add.text(20,20, 'Licht: rood', {
+    this.lightText = this.add.text(20, 20, 'Licht: rood', {
         fontSize: '24px',
         color: '#ffffff'
     });
@@ -78,7 +78,7 @@ function update(time, delta) {
     if (lightTimer > 3000) {
         lightState = lightState === 'red' ? 'green' : 'red';
         lightTimer = 0;
-        this.lightTimer.setText(' Licht: ${lightState}');
+        this.lightText.setText(`Licht: ${lightState}`);
     }
 
     cars.forEach(car => {
