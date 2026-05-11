@@ -1,4 +1,4 @@
-let backendUrl = 'http://172.16.48.202:8000/post';
+let backendUrl = (typeof window !== 'undefined') ? '/data' : 'http://172.16.48.202:8000/post';
 let AllowPOST = false;
 
 const config = {
