@@ -16,6 +16,7 @@ const config = {
 };
 
 let cars = [];
+let carsGroup;
 let lightState = 'red';
 let lightTimer = 0;
 
@@ -55,16 +56,42 @@ function create() {
     g.lineTo(720, 800);
     g.strokePath();
 
-    const car = this.physics.add.sprite(160, 640, 'car');
-    car.setScale(0.3);
-    car.setVelocityX(100);
-    car.setCollideWorldBounds(true);
-    cars.push(car);
+    let spawnRate = 10000; // in miliseconden
 
+    carsGroup = this.physics.add.group();
+    this.physics.add.collider(carsGroup, carsGroup);
+
+    // Spawn mechanisme: Spawnt elke x seconden een auto
+    this.time.addEvent({
+        delay: spawnRate,
+        callback: () => {
+            const car = this.physics.add.sprite(160, 640, 'car');
+            car.setScale(0.3);
+            car.setVelocityX(100);
+            car.setCollideWorldBounds(true);
+            carsGroup.add(car);
+            cars.push(car);
+        },
+        loop: true
+    });
+
+    // const car = this.physics.add.sprite(160, 640, 'car');
+    // car.setScale(0.3);
+    // car.setVelocityX(100);
+    // car.setCollideWorldBounds(true);
+    // cars.push(car);
+
+    // Stopzone: Detectie voor een stoplicht
     this.stopZone = this.add.zone(720, 640, 48, 160);
     this.physics.world.enable(this.stopZone);
     this.stopZone.body.setAllowGravity(false);
     this.stopZone.body.moves = false;
+
+    // Destroyzone: Detectie voor het vernietigen van auto's
+    this.DestroyZone = this.add.zone(1600, 640, 48, 160);
+    this.physics.world.enable(this.DestroyZone);
+    this.DestroyZone.body.setAllowGravity(false);
+    this.DestroyZone.body.moves = false;
 
     this.lightText = this.add.text(20, 20, 'Licht: rood', {
         fontSize: '24px',
@@ -91,6 +118,11 @@ function update(time, delta) {
             car.setVelocityX(0);
         } else {
             car.setVelocityX(100);
+        }
+
+        if (Phaser.Geom.Intersects.RectangleToRectangle(car.getBounds(), this.DestroyZone.getBounds())) {
+            car.destroy();
+            cars = cars.filter(c => c !== car);
         }
     });
 }
