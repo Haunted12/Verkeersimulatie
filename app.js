@@ -1,3 +1,6 @@
+let backendUrl = 'http://172.16.48.202:8000/post';
+let AllowPOST = true;
+
 const config = {
     type: Phaser.AUTO,
     width: 1600,
@@ -56,10 +59,9 @@ function create() {
     g.lineTo(720, 800);
     g.strokePath();
 
-    let spawnRate = 10000; // in miliseconden
+    let spawnRate = 5000; // in miliseconden
 
     carsGroup = this.physics.add.group();
-    this.physics.add.collider(carsGroup, carsGroup);
 
     // Spawn mechanisme: Spawnt elke x seconden een auto
     this.time.addEvent({
@@ -69,6 +71,7 @@ function create() {
             car.setScale(0.3);
             car.setVelocityX(100);
             car.setCollideWorldBounds(true);
+            car.sentZones = [];
             carsGroup.add(car);
             cars.push(car);
         },
@@ -81,11 +84,15 @@ function create() {
     // car.setCollideWorldBounds(true);
     // cars.push(car);
 
-    // Stopzone: Detectie voor een stoplicht
-    this.stopZone = this.add.zone(720, 640, 48, 160);
-    this.physics.world.enable(this.stopZone);
-    this.stopZone.body.setAllowGravity(false);
-    this.stopZone.body.moves = false;
+    // Stopzones: Detectie voor stoplichten
+    this.stopZones = [];
+
+    const stopZone1 = this.add.zone(720, 640, 48, 160);
+    stopZone1.name = '8.1';
+    this.physics.world.enable(stopZone1);
+    stopZone1.body.setAllowGravity(false);
+    stopZone1.body.moves = false;
+    this.stopZones.push(stopZone1);
 
     // Destroyzone: Detectie voor het vernietigen van auto's
     this.DestroyZone = this.add.zone(1600, 640, 48, 160);
@@ -100,22 +107,61 @@ function create() {
 }
 
 function update(time, delta) {
-    lightTimer += delta;
-
-    if (lightTimer > 3000) {
-        lightState = lightState === 'red' ? 'green' : 'red';
-        lightTimer = 0;
-        this.lightText.setText(`Licht: ${lightState}`);
-    }
-
     cars.forEach(car => {
-        const distance = Phaser.Math.Distance.Between(
-            car.x, car.y,
-            this.stopZone.x, this.stopZone.y
-        );
+        const stopZonesAhead = this.stopZones.filter(zone => zone.x > car.x);
+        const closestZone = stopZonesAhead.length > 0 ?
+            stopZonesAhead.reduce((closest, zone) => 
+                Math.abs(zone.x - car.x) < Math.abs(closest.x - car.x) ? zone : closest) 
+            : null;
 
-        if (lightState === 'red' && distance < 80 && car.x < this.stopZone.x) {
-            car.setVelocityX(0);
+        const carsAhead = cars.filter(c => c.x > car.x && Math.abs(c.y - car.y) < 50);
+        const closestCarAhead = carsAhead.length > 0 ? 
+            carsAhead.reduce((closest, c) => c.x < closest.x ? c : closest) : null;
+
+        const minDistance = 160;
+
+        if (closestCarAhead) {
+            const distanceToCarAhead = closestCarAhead.x - car.x;
+            if (distanceToCarAhead < minDistance) {
+                car.setVelocityX(closestCarAhead.body.velocity.x - 10);
+            } else if (distanceToCarAhead > minDistance + 20) {
+                car.setVelocityX(100);
+            } else {
+                car.setVelocityX(closestCarAhead.body.velocity.x);
+            }
+        } else if (closestZone) {
+            const distance = Phaser.Math.Distance.Between(
+                car.x, car.y,
+                closestZone.x, closestZone.y
+            );
+            
+            if (distance < 80 && !car.sentZones.includes(closestZone.name)) {
+                car.sentZones.push(closestZone.name);
+                const zoneId = closestZone.name;
+                if (AllowPOST) {
+                    fetch(backendUrl, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                        "messages":[
+                            {
+                                "type": "vehicleWaiting",
+                                "message": {
+                                    "id": zoneId
+                                }
+                            }
+                        ]
+                    })
+                });
+            }
+            
+            if (lightState === 'red' && distance < 80 && car.x < closestZone.x) {
+                car.setVelocityX(0);
+            } else {
+                car.setVelocityX(100);
+            }
         } else {
             car.setVelocityX(100);
         }
@@ -124,5 +170,5 @@ function update(time, delta) {
             car.destroy();
             cars = cars.filter(c => c !== car);
         }
-    });
+    }});
 }
