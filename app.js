@@ -1,5 +1,5 @@
 let backendUrl = 'http://172.16.48.202:8000/post';
-let AllowPOST = true;
+let AllowPOST = false;
 
 const config = {
     type: Phaser.AUTO,
@@ -21,7 +21,6 @@ const config = {
 let cars = [];
 let carsGroup;
 let lightState = 'red';
-let lightTimer = 0;
 
 const game = new Phaser.Game(config);
 
@@ -72,17 +71,12 @@ function create() {
             car.setVelocityX(100);
             car.setCollideWorldBounds(true);
             car.sentZones = [];
+            car.stoppedAtZone = null;
             carsGroup.add(car);
             cars.push(car);
         },
         loop: true
     });
-
-    // const car = this.physics.add.sprite(160, 640, 'car');
-    // car.setScale(0.3);
-    // car.setVelocityX(100);
-    // car.setCollideWorldBounds(true);
-    // cars.push(car);
 
     // Stopzones: Detectie voor stoplichten
     this.stopZones = [];
@@ -108,14 +102,18 @@ function create() {
 
 function update(time, delta) {
     cars.forEach(car => {
-        const stopZonesAhead = this.stopZones.filter(zone => zone.x > car.x);
+        const carFront = car.getBounds().right;
+
+        const stopZonesAhead = this.stopZones.filter(
+            zone => zone.getBounds().left > car.getBounds().left || car.stoppedAtZone === zone.name
+        );
         const closestZone = stopZonesAhead.length > 0 ?
-            stopZonesAhead.reduce((closest, zone) => 
-                Math.abs(zone.x - car.x) < Math.abs(closest.x - car.x) ? zone : closest) 
+            stopZonesAhead.reduce((closest, zone) =>
+                zone.getBounds().left - car.getBounds().left < closest.getBounds().left - car.getBounds().left ? zone : closest)
             : null;
 
         const carsAhead = cars.filter(c => c.x > car.x && Math.abs(c.y - car.y) < 50);
-        const closestCarAhead = carsAhead.length > 0 ? 
+        const closestCarAhead = carsAhead.length > 0 ?
             carsAhead.reduce((closest, c) => c.x < closest.x ? c : closest) : null;
 
         const minDistance = 160;
@@ -130,12 +128,10 @@ function update(time, delta) {
                 car.setVelocityX(closestCarAhead.body.velocity.x);
             }
         } else if (closestZone) {
-            const distance = Phaser.Math.Distance.Between(
-                car.x, car.y,
-                closestZone.x, closestZone.y
-            );
-            
-            if (distance < 80 && !car.sentZones.includes(closestZone.name)) {
+            const distanceToStopLine = closestZone.getBounds().left - carFront;
+
+            // POST versturen als de auto binnen 80px van de stopzone komt (eenmalig per zone)
+            if (distanceToStopLine < 80 && distanceToStopLine > -closestZone.width && !car.sentZones.includes(closestZone.name)) {
                 car.sentZones.push(closestZone.name);
                 const zoneId = closestZone.name;
                 if (AllowPOST) {
@@ -155,11 +151,27 @@ function update(time, delta) {
                         ]
                     })
                 });
+                    console.log(`POST verstuurd voor zone ${zoneId}`);
+                }
             }
-            
-            if (lightState === 'red' && distance < 80 && car.x < closestZone.x) {
+
+            const shouldStop = lightState === 'red' &&
+                (distanceToStopLine <= 5 || car.stoppedAtZone === closestZone.name);
+
+            if (shouldStop) {
+                if (car.stoppedAtZone !== closestZone.name) {
+                    car.stoppedAtZone = closestZone.name;
+                    console.log(`[STOPLICHT] Auto gestopt bij zone "${closestZone.name}" — licht is ROOD`);
+                }
                 car.setVelocityX(0);
-            } else {
+            } else if (car.stoppedAtZone === closestZone.name && lightState !== 'red') {
+                car.stoppedAtZone = null;
+                console.log(`[STOPLICHT] Zone "${closestZone.name}" is nu GROEN — auto rijdt weer`);
+                car.setVelocityX(100);
+            } else if (lightState !== 'red') {
+                car.setVelocityX(100);
+            }
+            else {
                 car.setVelocityX(100);
             }
         } else {
@@ -170,5 +182,5 @@ function update(time, delta) {
             car.destroy();
             cars = cars.filter(c => c !== car);
         }
-    }});
+    });
 }
