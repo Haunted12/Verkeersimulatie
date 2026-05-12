@@ -20,6 +20,16 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
 
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
   if (req.method === 'POST' && (pathname === '/data' || pathname === '/post')) {
     let body = '';
     req.on('data', chunk => (body += chunk.toString()));
@@ -43,7 +53,6 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Serve static files from workspace root
   let requestPath = pathname === '/' ? '/index.html' : pathname;
   const filePath = path.join(process.cwd(), requestPath);
 
@@ -63,6 +72,6 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(port, () => {
-  console.log(`Server running on port ${port}`);
+server.listen(port, '0.0.0.0', () => {
+  console.log(`Server running on http://0.0.0.0:${port}`);
 });
