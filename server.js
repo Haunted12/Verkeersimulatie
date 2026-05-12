@@ -16,6 +16,27 @@ const mime = {
   '.json': 'application/json'
 };
 
+let trafficLightStates = {};
+
+function updateTrafficLightStates(payload) {
+  if (!payload || !Array.isArray(payload.messages)) {
+    return;
+  }
+
+  payload.messages.forEach((entry) => {
+    if (!entry || entry.type !== 'trafficLightState' || !entry.message) {
+      return;
+    }
+
+    const { id, state } = entry.message;
+    if (!id || typeof state !== 'string') {
+      return;
+    }
+
+    trafficLightStates[id] = state.toLowerCase();
+  });
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
@@ -30,12 +51,19 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && pathname === '/data') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ trafficLightStates }));
+    return;
+  }
+
   if (req.method === 'POST' && (pathname === '/data' || pathname === '/post')) {
     let body = '';
     req.on('data', chunk => (body += chunk.toString()));
     req.on('end', () => {
       try {
         const received = JSON.parse(body);
+        updateTrafficLightStates(received);
         console.log('Received:', received);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ status: 'ok' }));

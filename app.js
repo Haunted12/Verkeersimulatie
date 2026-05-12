@@ -21,6 +21,53 @@ const config = {
 let cars = [];
 let carsGroup;
 let lightState = 'red';
+let stopZoneVisuals = new Map();
+
+function applyTrafficLightState(zoneId, state, scene) {
+    const normalizedState = state === 'green' ? 'green' : 'red';
+
+    if (zoneId === '8.1') {
+        const previousState = lightState;
+        lightState = normalizedState;
+        if (scene.lightText) {
+            scene.lightText.setText(`Licht: ${normalizedState}`);
+        }
+        if (normalizedState === 'red' && previousState !== 'red') {
+            cars.forEach(car => {
+                car.sentZones = car.sentZones.filter(z => z !== zoneId);
+                if (car.stoppedAtZone === zoneId) {
+                    car.stoppedAtZone = null;
+                }
+            });
+        }
+    }
+
+    const stopZoneVisual = stopZoneVisuals.get(zoneId);
+    if (stopZoneVisual) {
+        stopZoneVisual.setFillStyle(normalizedState === 'green' ? 0x2ecc71 : 0xe74c3c, 0.75);
+    }
+}
+
+async function syncTrafficLightStates(scene) {
+    try {
+        const response = await fetch(backendUrl, {
+            method: 'GET'
+        });
+
+        if (!response.ok) {
+            return;
+        }
+
+        const data = await response.json();
+        const trafficLightStates = data.trafficLightStates || {};
+
+        Object.entries(trafficLightStates).forEach(([zoneId, state]) => {
+            applyTrafficLightState(zoneId, state, scene);
+        });
+    } catch (error) {
+        console.warn('Kon verkeerslichtstatus niet ophalen:', error);
+    }
+}
 
 const game = new Phaser.Game(config);
 
@@ -88,6 +135,9 @@ function create() {
     stopZone1.body.moves = false;
     this.stopZones.push(stopZone1);
 
+    const stopZone1Visual = this.add.rectangle(720, 640, 48, 160, 0xe74c3c, 0.75);
+    stopZoneVisuals.set('8.1', stopZone1Visual);
+
     // Destroyzone: Detectie voor het vernietigen van auto's
     this.DestroyZone = this.add.zone(1600, 640, 48, 160);
     this.physics.world.enable(this.DestroyZone);
@@ -98,18 +148,27 @@ function create() {
         fontSize: '24px',
         color: '#ffffff'
     });
+
+    syncTrafficLightStates(this);
+
+    this.time.addEvent({
+        delay: 1000,
+        callback: () => syncTrafficLightStates(this),
+        loop: true
+    });
 }
 
 function update(time, delta) {
     cars.forEach(car => {
-        const carFront = car.getBounds().right;
+        const carBounds = car.getBounds();
+        const carFront = carBounds.right;
 
         const stopZonesAhead = this.stopZones.filter(
-            zone => zone.getBounds().left > car.getBounds().left || car.stoppedAtZone === zone.name
+            zone => zone.getBounds().right > carBounds.left - 20 || car.stoppedAtZone === zone.name
         );
         const closestZone = stopZonesAhead.length > 0 ?
             stopZonesAhead.reduce((closest, zone) =>
-                zone.getBounds().left - car.getBounds().left < closest.getBounds().left - car.getBounds().left ? zone : closest)
+                zone.getBounds().left - carBounds.left < closest.getBounds().left - carBounds.left ? zone : closest)
             : null;
 
         const carsAhead = cars.filter(c => c.x > car.x && Math.abs(c.y - car.y) < 50);
@@ -117,8 +176,39 @@ function update(time, delta) {
             carsAhead.reduce((closest, c) => c.x < closest.x ? c : closest) : null;
 
         const minDistance = 160;
+        const redStopBuffer = 80;
 
-        if (closestCarAhead) {
+        const redLightStop = (() => {
+            if (!closestZone || lightState !== 'red') return false;
+            const distToZone = closestZone.getBounds().left - carFront;
+            const carIsAtStopZone = distToZone <= redStopBuffer && distToZone > -closestZone.width;
+            return carIsAtStopZone || car.stoppedAtZone === closestZone.name;
+        })();
+
+        if (redLightStop) {
+            // Red-light stop always wins — overrides car-following.
+            if (car.stoppedAtZone !== closestZone.name) {
+                car.stoppedAtZone = closestZone.name;
+                console.log(`[STOPLICHT] Auto gestopt bij zone "${closestZone.name}" — licht is ROOD`);
+            }
+            // Send vehicleWaiting POST if not yet sent for this zone.
+            if (!car.sentZones.includes(closestZone.name)) {
+                car.sentZones.push(closestZone.name);
+                const zoneId = closestZone.name;
+                if (AllowPOST) {
+                    fetch(backendUrl, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            "messages": [{ "type": "vehicleWaiting", "message": { "id": zoneId } }],
+                            "timestamp": new Date().toISOString()
+                        })
+                    });
+                    console.log(`POST verstuurd voor zone ${zoneId}`);
+                }
+            }
+            car.setVelocityX(0);
+        } else if (closestCarAhead) {
             const distanceToCarAhead = closestCarAhead.x - car.x;
             if (distanceToCarAhead < minDistance) {
                 car.setVelocityX(closestCarAhead.body.velocity.x - 10);
@@ -130,7 +220,6 @@ function update(time, delta) {
         } else if (closestZone) {
             const distanceToStopLine = closestZone.getBounds().left - carFront;
 
-            // POST versturen als de auto binnen 80px van de stopzone komt (eenmalig per zone)
             if (distanceToStopLine < 80 && distanceToStopLine > -closestZone.width && !car.sentZones.includes(closestZone.name)) {
                 car.sentZones.push(closestZone.name);
                 const zoneId = closestZone.name;
@@ -148,7 +237,8 @@ function update(time, delta) {
                                     "id": zoneId
                                 }
                             }
-                        ]
+                        ],
+                        "timestamp": new Date().toISOString()
                     })
                 });
                     console.log(`POST verstuurd voor zone ${zoneId}`);
@@ -156,7 +246,7 @@ function update(time, delta) {
             }
 
             const shouldStop = lightState === 'red' &&
-                (distanceToStopLine <= 5 || car.stoppedAtZone === closestZone.name);
+                (distanceToStopLine <= redStopBuffer || car.stoppedAtZone === closestZone.name);
 
             if (shouldStop) {
                 if (car.stoppedAtZone !== closestZone.name) {
@@ -171,7 +261,12 @@ function update(time, delta) {
             } else if (lightState !== 'red') {
                 car.setVelocityX(100);
             }
-            else {
+            else if (lightState === 'red' &&
+                     distanceToStopLine <= redStopBuffer &&
+                     distanceToStopLine > -closestZone.width) {
+                car.stoppedAtZone = closestZone.name;
+                car.setVelocityX(0);
+            } else {
                 car.setVelocityX(100);
             }
         } else {

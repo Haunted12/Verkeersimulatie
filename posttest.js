@@ -1,4 +1,4 @@
-fetch("http://172.16.48.158:8000/post", {
+fetch("http://0.0.0.0:5501/post", {
   method: "POST",
   headers: {
     "Content-Type": "application/json"
@@ -6,12 +6,14 @@ fetch("http://172.16.48.158:8000/post", {
   body: JSON.stringify({
     "messages":[
         {
-            "type": "vehicleWaiting",
+            "type": "trafficLightState",
             "message": {
-                "id": "s-1"
+                "id": "8.1",
+                "state": "red"
             }
-        }
-    ]
+        },
+    ],
+    "timestamp": new Date().toISOString()
 })
 });
   
