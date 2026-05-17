@@ -11,9 +11,8 @@ fetch("http://0.0.0.0:5501/post", {
                 "id": "8.1",
                 "state": "red"
             }
-        },
-    ],
-    "timestamp": new Date().toISOString()
+        }
+    ]
 })
 });
   
