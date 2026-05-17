@@ -83,26 +83,31 @@ function create() {
     g.fillStyle(0x4c7a34, 1);
     g.fillRect(0, 0, 1600, 1600);
 
-    // Weg
+    // Weg (T-splitsing: horizontaal + verticaal vanaf onder)
     g.fillStyle(0x3a3a3a, 1);
     g.fillRect(0, 400, 1600, 320);
+    g.fillRect(640, 400, 320, 1200);
 
-    // Fietspad
+    // Fietspad (horizontaal + verticaal)
     g.fillStyle(0xb32020, 1);
-    g.fillRect(0, 720, 1600, 80);
+    g.fillRect(0, 740, 1600, 40);
+    g.fillRect(600, 720, 40, 880);
+    g.fillRect(960, 720, 40, 880);
 
-    // Wegmarkering middenstreep
+    // Wegmarkering middenstreep (horizontaal + verticaal)
     g.lineStyle(4, 0xffffff, 1);
     g.beginPath();
     g.moveTo(0, 560);
     g.lineTo(1600, 560);
+    g.moveTo(800, 400);
+    g.lineTo(800, 1600);
     g.strokePath();
 
     // Stopstreep
     g.lineStyle(6, 0xffffff, 1);
     g.beginPath();
-    g.moveTo(720, 400);
-    g.lineTo(720, 800);
+    g.moveTo(600, 580);
+    g.lineTo(600, 740);
     g.strokePath();
 
     let spawnRate = 5000; // in miliseconden
@@ -128,14 +133,14 @@ function create() {
     // Stopzones: Detectie voor stoplichten
     this.stopZones = [];
 
-    const stopZone1 = this.add.zone(720, 640, 48, 160);
+    const stopZone1 = this.add.zone(600, 660, 48, 160);
     stopZone1.name = '8.1';
     this.physics.world.enable(stopZone1);
     stopZone1.body.setAllowGravity(false);
     stopZone1.body.moves = false;
     this.stopZones.push(stopZone1);
 
-    const stopZone1Visual = this.add.rectangle(720, 640, 48, 160, 0xe74c3c, 0.75);
+    const stopZone1Visual = this.add.rectangle(600, 660, 48, 160, 0xe74c3c, 0.75);
     stopZoneVisuals.set('8.1', stopZone1Visual);
 
     // Destroyzone: Detectie voor het vernietigen van auto's
