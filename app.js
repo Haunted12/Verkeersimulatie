@@ -96,12 +96,48 @@ function create() {
     const southArmLeft = 800 - southArmWidth / 2;
     g.fillRect(southArmLeft, horizontalRoadBottom, southArmWidth, 1600 - horizontalRoadBottom);
 
+    const westStopLineX = 600;
+
+    // Verdrijvingsvlak op westzijde: maak van 3 rijstroken effectief 2
+    const hatchLeft = 0;
+    const hatchRight = westStopLineX - 40;
+    const hatchHeight = Math.round(laneWidth * 0.6);
+    const hatchTop = horizontalRoadTop + laneWidth + (laneWidth - hatchHeight) / 2;
+    g.fillStyle(0x2f2f2f, 1);
+    g.fillRect(hatchLeft, hatchTop, hatchRight - hatchLeft, hatchHeight);
+    g.lineStyle(3, 0xffffff, 0.6);
+    const hatchLineLength = Math.round(hatchHeight * 1.6);
+    for (let x = hatchLeft - hatchLineLength; x < hatchRight; x += 24) {
+        g.beginPath();
+        g.moveTo(x, hatchTop + hatchHeight);
+        g.lineTo(x + hatchLineLength, hatchTop);
+        g.strokePath();
+    }
+
+    // Stopstreep westzijde
+    g.lineStyle(6, 0xffffff, 1);
+    g.beginPath();
+    g.moveTo(westStopLineX, horizontalRoadTop + laneWidth);
+    g.lineTo(westStopLineX, horizontalRoadBottom);
+    g.strokePath();
+
     // Middenstreep tussen rijrichtingen op de hoofdweg
     const centerLineY = horizontalRoadTop + laneWidth * 2;
     g.lineStyle(4, 0xffffff, 1);
     g.beginPath();
     g.moveTo(0, centerLineY);
     g.lineTo(1600, centerLineY);
+    // Rijstrookscheiding tussen de twee bovenste rijstroken
+    g.moveTo(0, horizontalRoadTop + laneWidth);
+    g.lineTo(1600, horizontalRoadTop + laneWidth);
+    g.strokePath();
+
+    // Rijstrookscheidingen op de zuidarm (3 rijstroken)
+    g.beginPath();
+    g.moveTo(southArmLeft + laneWidth, horizontalRoadBottom);
+    g.lineTo(southArmLeft + laneWidth, 1600);
+    g.moveTo(southArmLeft + laneWidth * 2, horizontalRoadBottom);
+    g.lineTo(southArmLeft + laneWidth * 2, 1600);
     g.strokePath();
 
     // Stopstreep op de zuidarm
