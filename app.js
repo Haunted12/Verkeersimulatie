@@ -96,6 +96,30 @@ function create() {
     const southArmLeft = 800 - southArmWidth / 2;
     g.fillRect(southArmLeft, horizontalRoadBottom, southArmWidth, 1600 - horizontalRoadBottom);
 
+    const drawDashedLine = (x1, y1, x2, y2, dashLength, gapLength) => {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const totalLength = Math.hypot(dx, dy);
+        if (totalLength === 0) return;
+
+        const step = dashLength + gapLength;
+        const dashDx = (dx / totalLength) * dashLength;
+        const dashDy = (dy / totalLength) * dashLength;
+        const stepDx = (dx / totalLength) * step;
+        const stepDy = (dy / totalLength) * step;
+
+        for (let i = 0, dist = 0; dist < totalLength; i += 1, dist += step) {
+            const startX = x1 + stepDx * i;
+            const startY = y1 + stepDy * i;
+            const endX = startX + dashDx;
+            const endY = startY + dashDy;
+            g.beginPath();
+            g.moveTo(startX, startY);
+            g.lineTo(endX, endY);
+            g.strokePath();
+        }
+    };
+
     const westStopLineX = 600;
 
     // Verdrijvingsvlak op westzijde: maak van 3 rijstroken effectief 2
@@ -127,18 +151,29 @@ function create() {
     g.beginPath();
     g.moveTo(0, centerLineY);
     g.lineTo(1600, centerLineY);
-    // Rijstrookscheiding tussen de twee bovenste rijstroken
-    g.moveTo(0, horizontalRoadTop + laneWidth);
-    g.lineTo(1600, horizontalRoadTop + laneWidth);
     g.strokePath();
 
-    // Rijstrookscheidingen op de zuidarm (3 rijstroken)
+    // Rijstrookscheiding west solid, oost onderbroken
+    const dividerY = horizontalRoadTop + laneWidth;
+    g.beginPath();
+    g.moveTo(0, dividerY);
+    g.lineTo(800, dividerY);
+    g.strokePath();
+    drawDashedLine(800, dividerY, 1600, dividerY, 30, 18);
+
+    // Rijstrookscheidingen op de zuidarm
     g.beginPath();
     g.moveTo(southArmLeft + laneWidth, horizontalRoadBottom);
     g.lineTo(southArmLeft + laneWidth, 1600);
-    g.moveTo(southArmLeft + laneWidth * 2, horizontalRoadBottom);
-    g.lineTo(southArmLeft + laneWidth * 2, 1600);
     g.strokePath();
+
+    const southSolidLength = laneWidth * 1.5;
+    const southSolidEnd = horizontalRoadBottom + southSolidLength;
+    g.beginPath();
+    g.moveTo(southArmLeft + laneWidth * 2, horizontalRoadBottom);
+    g.lineTo(southArmLeft + laneWidth * 2, southSolidEnd);
+    g.strokePath();
+    drawDashedLine(southArmLeft + laneWidth * 2, southSolidEnd, southArmLeft + laneWidth * 2, 1600, 30, 18);
 
     // Stopstreep op de zuidarm
     g.lineStyle(6, 0xffffff, 1);
