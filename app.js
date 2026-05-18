@@ -121,6 +121,7 @@ function create() {
     };
 
     const westStopLineX = 600;
+    const eastStopLineX = 1000;
 
     // Verdrijvingsvlak op westzijde: maak van 3 rijstroken effectief 2
     const hatchLeft = 0;
@@ -153,13 +154,26 @@ function create() {
     g.lineTo(1600, centerLineY);
     g.strokePath();
 
-    // Rijstrookscheiding west solid, oost onderbroken
+    // Rijstrookscheiding west solid, oost deels solid en deels onderbroken
     const dividerY = horizontalRoadTop + laneWidth;
     g.beginPath();
     g.moveTo(0, dividerY);
     g.lineTo(800, dividerY);
     g.strokePath();
-    drawDashedLine(800, dividerY, 1600, dividerY, 30, 18);
+    const eastSolidLength = laneWidth * 1.5;
+    const eastSolidEnd = 800 + eastSolidLength;
+    g.beginPath();
+    g.moveTo(800, dividerY);
+    g.lineTo(eastSolidEnd, dividerY);
+    g.strokePath();
+    drawDashedLine(eastSolidEnd, dividerY, 1600, dividerY, 30, 18);
+
+    // Stopstreep oostzijde (alleen bovenste rijstrook, tot de doorgetrokken streep)
+    g.lineStyle(6, 0xffffff, 1);
+    g.beginPath();
+    g.moveTo(eastStopLineX, horizontalRoadTop);
+    g.lineTo(eastStopLineX, centerLineY);
+    g.strokePath();
 
     // Rijstrookscheidingen op de zuidarm
     g.beginPath();
