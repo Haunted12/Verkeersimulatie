@@ -20,26 +20,28 @@ const config = {
 
 let cars = [];
 let carsGroup;
-let lightState = 'red';
+let trafficLightStates = new Map();
 let stopZoneVisuals = new Map();
+
+function getTrafficLightState(zoneId) {
+    return trafficLightStates.get(zoneId) || 'red';
+}
 
 function applyTrafficLightState(zoneId, state, scene) {
     const normalizedState = state === 'green' ? 'green' : 'red';
 
-    if (zoneId === '8.1') {
-        const previousState = lightState;
-        lightState = normalizedState;
-        if (scene.lightText) {
-            scene.lightText.setText(`Licht: ${normalizedState}`);
-        }
-        if (normalizedState === 'red' && previousState !== 'red') {
-            cars.forEach(car => {
-                car.sentZones = car.sentZones.filter(z => z !== zoneId);
-                if (car.stoppedAtZone === zoneId) {
-                    car.stoppedAtZone = null;
-                }
-            });
-        }
+    const previousState = getTrafficLightState(zoneId);
+    trafficLightStates.set(zoneId, normalizedState);
+    if (scene.lightText && zoneId === '8.1') {
+        scene.lightText.setText(`Licht: ${normalizedState}`);
+    }
+    if (normalizedState === 'red' && previousState !== 'red') {
+        cars.forEach(car => {
+            car.sentZones = car.sentZones.filter(z => z !== zoneId);
+            if (car.stoppedAtZone === zoneId) {
+                car.stoppedAtZone = null;
+            }
+        });
     }
 
     const stopZoneVisual = stopZoneVisuals.get(zoneId);
@@ -229,6 +231,16 @@ function create() {
     const stopZone1Visual = this.add.rectangle(600, 680, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('8.1', stopZone1Visual);
 
+    const stopZone2 = this.add.zone(eastStopLineX, horizontalRoadTop + laneWidth / 2, 48, 80);
+    stopZone2.name = '2.1';
+    this.physics.world.enable(stopZone2);
+    stopZone2.body.setAllowGravity(false);
+    stopZone2.body.moves = false;
+    this.stopZones.push(stopZone2);
+
+    const stopZone2Visual = this.add.rectangle(eastStopLineX, horizontalRoadTop + laneWidth / 2, 48, 80, 0xe74c3c, 0.75);
+    stopZoneVisuals.set('2.1', stopZone2Visual);
+
     // Destroyzone: Detectie voor het vernietigen van auto's
     this.DestroyZone = this.add.zone(1600, 680, 48, 80);
     this.physics.world.enable(this.DestroyZone);
@@ -269,8 +281,10 @@ function update(time, delta) {
         const minDistance = 160;
         const redStopBuffer = 80;
 
+        const zoneState = closestZone ? getTrafficLightState(closestZone.name) : 'red';
+
         const redLightStop = (() => {
-            if (!closestZone || lightState !== 'red') return false;
+            if (!closestZone || zoneState !== 'red') return false;
             const distToZone = closestZone.getBounds().left - carFront;
             const carIsAtStopZone = distToZone <= redStopBuffer && distToZone > -closestZone.width;
             return carIsAtStopZone || car.stoppedAtZone === closestZone.name;
@@ -336,7 +350,7 @@ function update(time, delta) {
                 }
             }
 
-            const shouldStop = lightState === 'red' &&
+            const shouldStop = zoneState === 'red' &&
                 (distanceToStopLine <= redStopBuffer || car.stoppedAtZone === closestZone.name);
 
             if (shouldStop) {
@@ -345,14 +359,14 @@ function update(time, delta) {
                     console.log(`[STOPLICHT] Auto gestopt bij zone "${closestZone.name}" — licht is ROOD`);
                 }
                 car.setVelocityX(0);
-            } else if (car.stoppedAtZone === closestZone.name && lightState !== 'red') {
+            } else if (car.stoppedAtZone === closestZone.name && zoneState !== 'red') {
                 car.stoppedAtZone = null;
                 console.log(`[STOPLICHT] Zone "${closestZone.name}" is nu GROEN — auto rijdt weer`);
                 car.setVelocityX(100);
-            } else if (lightState !== 'red') {
+            } else if (zoneState !== 'red') {
                 car.setVelocityX(100);
             }
-            else if (lightState === 'red' &&
+            else if (zoneState === 'red' &&
                      distanceToStopLine <= redStopBuffer &&
                      distanceToStopLine > -closestZone.width) {
                 car.stoppedAtZone = closestZone.name;
