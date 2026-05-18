@@ -83,31 +83,32 @@ function create() {
     g.fillStyle(0x4c7a34, 1);
     g.fillRect(0, 0, 1600, 1600);
 
-    // Weg (T-splitsing: horizontaal + verticaal vanaf onder)
+    // Weg (T-kruispunt): horizontaal (3 rijstroken) + zuidarm (3 rijstroken)
+    const laneWidth = 80;
+    const horizontalRoadHeight = laneWidth * 3; // 1 rijstrook west->oost, 2 rijstroken oost->west
+    const horizontalRoadTop = 480;
+    const horizontalRoadBottom = horizontalRoadTop + horizontalRoadHeight;
+
     g.fillStyle(0x3a3a3a, 1);
-    g.fillRect(0, 400, 1600, 320);
-    g.fillRect(640, 400, 320, 1200);
+    g.fillRect(0, horizontalRoadTop, 1600, horizontalRoadHeight);
 
-    // Fietspad (horizontaal + verticaal)
-    g.fillStyle(0xb32020, 1);
-    g.fillRect(0, 740, 1600, 40);
-    g.fillRect(600, 720, 40, 880);
-    g.fillRect(960, 720, 40, 880);
+    const southArmWidth = laneWidth * 3; // 3 rijstroken vanuit het zuiden
+    const southArmLeft = 800 - southArmWidth / 2;
+    g.fillRect(southArmLeft, horizontalRoadBottom, southArmWidth, 1600 - horizontalRoadBottom);
 
-    // Wegmarkering middenstreep (horizontaal + verticaal)
+    // Middenstreep tussen rijrichtingen op de hoofdweg
+    const centerLineY = horizontalRoadTop + laneWidth * 2;
     g.lineStyle(4, 0xffffff, 1);
     g.beginPath();
-    g.moveTo(0, 560);
-    g.lineTo(1600, 560);
-    g.moveTo(800, 400);
-    g.lineTo(800, 1600);
+    g.moveTo(0, centerLineY);
+    g.lineTo(1600, centerLineY);
     g.strokePath();
 
-    // Stopstreep
+    // Stopstreep op de zuidarm
     g.lineStyle(6, 0xffffff, 1);
     g.beginPath();
-    g.moveTo(600, 580);
-    g.lineTo(600, 740);
+    g.moveTo(southArmLeft, horizontalRoadBottom - 2);
+    g.lineTo(southArmLeft + southArmWidth, horizontalRoadBottom - 2);
     g.strokePath();
 
     let spawnRate = 5000; // in miliseconden
@@ -118,7 +119,7 @@ function create() {
     this.time.addEvent({
         delay: spawnRate,
         callback: () => {
-            const car = this.physics.add.sprite(160, 640, 'car');
+            const car = this.physics.add.sprite(160, 680, 'car');
             car.setScale(0.3);
             car.setVelocityX(100);
             car.setCollideWorldBounds(true);
@@ -133,26 +134,26 @@ function create() {
     // Stopzones: Detectie voor stoplichten
     this.stopZones = [];
 
-    const stopZone1 = this.add.zone(600, 660, 48, 160);
+    const stopZone1 = this.add.zone(600, 680, 48, 80);
     stopZone1.name = '8.1';
     this.physics.world.enable(stopZone1);
     stopZone1.body.setAllowGravity(false);
     stopZone1.body.moves = false;
     this.stopZones.push(stopZone1);
 
-    const stopZone1Visual = this.add.rectangle(600, 660, 48, 160, 0xe74c3c, 0.75);
+    const stopZone1Visual = this.add.rectangle(600, 680, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('8.1', stopZone1Visual);
 
     // Destroyzone: Detectie voor het vernietigen van auto's
-    this.DestroyZone = this.add.zone(1600, 640, 48, 160);
+    this.DestroyZone = this.add.zone(1600, 680, 48, 80);
     this.physics.world.enable(this.DestroyZone);
     this.DestroyZone.body.setAllowGravity(false);
     this.DestroyZone.body.moves = false;
 
-    this.lightText = this.add.text(20, 20, 'Licht: rood', {
-        fontSize: '24px',
-        color: '#ffffff'
-    });
+    // this.lightText = this.add.text(20, 20, 'Licht: rood', {
+    //     fontSize: '24px',
+    //     color: '#ffffff'
+    // });
 
     syncTrafficLightStates(this);
 
