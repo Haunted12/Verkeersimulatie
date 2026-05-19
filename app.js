@@ -214,7 +214,8 @@ function create() {
 
     const routeStopZones = new Map([
         ['east-to-south', ['3.1']],
-        ['south-to-west-top', ['6.1']]
+        ['south-to-west-top', ['6.1']],
+        ['south-to-east', ['4.1']]
     ]);
 
     const spawnCarForRoute = route => {
@@ -312,6 +313,17 @@ function create() {
 
     const stopZone4Visual = this.add.rectangle(southArmLeft + laneWidth * 1.5, southStopZoneY, 80, 48, 0xe74c3c, 0.75);
     stopZoneVisuals.set('6.1', stopZone4Visual);
+
+    const stopZone5 = this.add.zone(southArmLeft + laneWidth * 2.5, southStopZoneY, 80, 48);
+    stopZone5.name = '4.1';
+    stopZone5.axis = 'y';
+    this.physics.world.enable(stopZone5);
+    stopZone5.body.setAllowGravity(false);
+    stopZone5.body.moves = false;
+    this.stopZones.push(stopZone5);
+
+    const stopZone5Visual = this.add.rectangle(southArmLeft + laneWidth * 2.5, southStopZoneY, 80, 48, 0xe74c3c, 0.75);
+    stopZoneVisuals.set('4.1', stopZone5Visual);
 
     // // Destroyzone: Detectie voor het vernietigen van auto's
     // this.DestroyZone = this.add.zone(1600, 680, 48, 80);
