@@ -1,5 +1,6 @@
-let backendUrl = (typeof window !== 'undefined') ? '/data' : 'http://172.16.48.202:8000/post';
-let AllowPOST = false;
+// (typeof window !== 'undefined') ? '/data' :
+let backendUrl = (typeof window !== 'undefined') ? '/data' : 'http://172.16.48.32:5280/receive';
+let AllowPOST = true;
 
 const config = {
     type: Phaser.AUTO,
@@ -75,6 +76,7 @@ const game = new Phaser.Game(config);
 
 function preload() {
     this.load.image('car', 'assets/car.png');
+    this.load.json('routes', 'routes.json');
 }
 
 function create() {
@@ -198,25 +200,47 @@ function create() {
     g.lineTo(southArmLeft + southArmWidth, horizontalRoadBottom - 2);
     g.strokePath();
 
-    let spawnRate = 5000; // in miliseconden
+    const routesData = this.cache.json.get('routes') || {};
+    this.routes = Array.isArray(routesData.routes) ? routesData.routes : [];
+    this.routeById = new Map(this.routes.map(route => [route.id, route]));
+    this.spawnConfig = routesData.spawn || {};
+    const defaultRouteId = this.spawnConfig.routeId || (this.routes[0] && this.routes[0].id);
+    this.defaultRouteId = defaultRouteId;
+
+    let spawnRate = Number(this.spawnConfig.intervalMs) || 5000; // in miliseconden
 
     carsGroup = this.physics.add.group();
 
     // Spawn mechanisme: Spawnt elke x seconden een auto
-    this.time.addEvent({
-        delay: spawnRate,
-        callback: () => {
-            const car = this.physics.add.sprite(160, 680, 'car');
-            car.setScale(0.3);
-            car.setVelocityX(100);
-            car.setCollideWorldBounds(true);
-            car.sentZones = [];
-            car.stoppedAtZone = null;
-            carsGroup.add(car);
-            cars.push(car);
-        },
-        loop: true
-    });
+    if (!defaultRouteId) {
+        console.warn('Geen routes gevonden in routes.json');
+    } else {
+        this.time.addEvent({
+            delay: spawnRate,
+            callback: () => {
+                const route = this.routeById.get(this.defaultRouteId);
+                if (!route || !Array.isArray(route.points) || route.points.length < 2) {
+                    return;
+                }
+
+                const startPoint = route.points[0];
+                const car = this.physics.add.sprite(startPoint.x, startPoint.y, 'car');
+                car.setScale(0.3);
+                car.setCollideWorldBounds(false);
+                car.sentZones = [];
+                car.stoppedAtZone = null;
+                car.routeId = route.id;
+                car.routePoints = route.points;
+                car.routeIndex = 1;
+                car.routeSpeed = Number(route.speed) || 100;
+                carsGroup.add(car);
+                cars.push(car);
+            },
+            loop: true
+        });
+    }
+
+    this.laneWidth = laneWidth;
 
     // Stopzones: Detectie voor stoplichten
     this.stopZones = [];
@@ -263,12 +287,42 @@ function create() {
 
 function update(time, delta) {
     cars.forEach(car => {
+        if (!Array.isArray(car.routePoints) || car.routePoints.length < 2) {
+            car.destroy();
+            cars = cars.filter(c => c !== car);
+            return;
+        }
+
+        const targetPoint = car.routePoints[car.routeIndex];
+        if (!targetPoint) {
+            car.destroy();
+            cars = cars.filter(c => c !== car);
+            return;
+        }
+
+        const targetDistance = Phaser.Math.Distance.Between(car.x, car.y, targetPoint.x, targetPoint.y);
+        if (targetDistance <= 6) {
+            car.routeIndex += 1;
+            if (car.routeIndex >= car.routePoints.length) {
+                car.destroy();
+                cars = cars.filter(c => c !== car);
+                return;
+            }
+        }
+
+        const activeTarget = car.routePoints[car.routeIndex];
+        const targetAngle = Phaser.Math.Angle.Between(car.x, car.y, activeTarget.x, activeTarget.y);
+        const desiredVelocityX = Math.cos(targetAngle) * car.routeSpeed;
+        const desiredVelocityY = Math.sin(targetAngle) * car.routeSpeed;
         const carBounds = car.getBounds();
         const carFront = carBounds.right;
 
-        const stopZonesAhead = this.stopZones.filter(
-            zone => zone.getBounds().right > carBounds.left - 20 || car.stoppedAtZone === zone.name
-        );
+        const laneWidth = this.laneWidth || 80;
+        const stopZonesAhead = this.stopZones.filter(zone => {
+            const inSameLane = Math.abs(zone.y - car.y) < laneWidth * 0.6;
+            const isAhead = zone.getBounds().right > carBounds.left - 20 || car.stoppedAtZone === zone.name;
+            return inSameLane && isAhead;
+        });
         const closestZone = stopZonesAhead.length > 0 ?
             stopZonesAhead.reduce((closest, zone) =>
                 zone.getBounds().left - carBounds.left < closest.getBounds().left - carBounds.left ? zone : closest)
@@ -308,19 +362,19 @@ function update(time, delta) {
                             "messages": [{ "type": "vehicleWaiting", "message": { "id": zoneId } }],
                             "timestamp": new Date().toISOString()
                         })
-                    });
+                    }).catch(error => console.warn('Fout bij POST-verzoek:', error));
                     console.log(`POST verstuurd voor zone ${zoneId}`);
                 }
             }
-            car.setVelocityX(0);
+            car.setVelocity(0, 0);
         } else if (closestCarAhead) {
             const distanceToCarAhead = closestCarAhead.x - car.x;
             if (distanceToCarAhead < minDistance) {
-                car.setVelocityX(closestCarAhead.body.velocity.x - 10);
+                car.setVelocity(closestCarAhead.body.velocity.x - 10, desiredVelocityY);
             } else if (distanceToCarAhead > minDistance + 20) {
-                car.setVelocityX(100);
+                car.setVelocity(desiredVelocityX, desiredVelocityY);
             } else {
-                car.setVelocityX(closestCarAhead.body.velocity.x);
+                car.setVelocity(closestCarAhead.body.velocity.x, desiredVelocityY);
             }
         } else if (closestZone) {
             const distanceToStopLine = closestZone.getBounds().left - carFront;
@@ -345,7 +399,7 @@ function update(time, delta) {
                         ],
                         "timestamp": new Date().toISOString()
                     })
-                });
+                }).catch(error => console.warn('Fout bij POST-verzoek:', error));
                     console.log(`POST verstuurd voor zone ${zoneId}`);
                 }
             }
@@ -358,29 +412,24 @@ function update(time, delta) {
                     car.stoppedAtZone = closestZone.name;
                     console.log(`[STOPLICHT] Auto gestopt bij zone "${closestZone.name}" — licht is ROOD`);
                 }
-                car.setVelocityX(0);
+                car.setVelocity(0, 0);
             } else if (car.stoppedAtZone === closestZone.name && zoneState !== 'red') {
                 car.stoppedAtZone = null;
                 console.log(`[STOPLICHT] Zone "${closestZone.name}" is nu GROEN — auto rijdt weer`);
-                car.setVelocityX(100);
+                car.setVelocity(desiredVelocityX, desiredVelocityY);
             } else if (zoneState !== 'red') {
-                car.setVelocityX(100);
+                car.setVelocity(desiredVelocityX, desiredVelocityY);
             }
             else if (zoneState === 'red' &&
                      distanceToStopLine <= redStopBuffer &&
                      distanceToStopLine > -closestZone.width) {
                 car.stoppedAtZone = closestZone.name;
-                car.setVelocityX(0);
+                car.setVelocity(0, 0);
             } else {
-                car.setVelocityX(100);
+                car.setVelocity(desiredVelocityX, desiredVelocityY);
             }
         } else {
-            car.setVelocityX(100);
-        }
-
-        if (Phaser.Geom.Intersects.RectangleToRectangle(car.getBounds(), this.DestroyZone.getBounds())) {
-            car.destroy();
-            cars = cars.filter(c => c !== car);
+            car.setVelocity(desiredVelocityX, desiredVelocityY);
         }
     });
 }

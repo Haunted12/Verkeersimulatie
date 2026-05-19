@@ -1,0 +1,16 @@
+{
+  "routes": [
+    {
+      "id": "main",
+      "speed": 100,
+      "points": [
+        { "x": 160, "y": 680 },
+        { "x": 1600, "y": 680 }
+      ]
+    }
+  ],
+  "spawn": {
+    "routeId": "main",
+    "intervalMs": 5000
+  }
+}
