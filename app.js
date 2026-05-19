@@ -76,6 +76,7 @@ const game = new Phaser.Game(config);
 
 function preload() {
     this.load.image('car', 'assets/car.png');
+    this.load.image('track', 'assets/track.png');
     this.load.json('routes', 'routes.json');
 }
 
@@ -199,6 +200,13 @@ function create() {
     g.moveTo(southArmLeft, horizontalRoadBottom - 2);
     g.lineTo(southArmLeft + southArmWidth, horizontalRoadBottom - 2);
     g.strokePath();
+
+    const trackSource = this.textures.get('track').getSourceImage();
+    const trackHeight = (trackSource && trackSource.height) ? trackSource.height : 750;
+    const trackX = southArmLeft - laneWidth * 1.2;
+    for (let y = 0; y < 1600; y += trackHeight) {
+        this.add.image(trackX, y, 'track').setOrigin(0.5, 0);
+    }
 
     const routesData = this.cache.json.get('routes') || {};
     this.routes = Array.isArray(routesData.routes) ? routesData.routes : [];
