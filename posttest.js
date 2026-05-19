@@ -8,7 +8,7 @@ fetch("http://0.0.0.0:5501/post", {
         {
             "type": "trafficLightState",
             "message": {
-                "id": "3.1",
+                "id": "6.1",
                 "state": "red"
             }
         }

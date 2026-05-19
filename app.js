@@ -1,6 +1,6 @@
 // (typeof window !== 'undefined') ? '/data' :
-let backendUrl = (typeof window !== 'undefined') ? '/data' : 'http://172.16.48.32:5280/receive';
-let AllowPOST = true;
+let backendUrl = (typeof window !== 'undefined') ? '/data' : 'http://172.16.48.65:8080/ack';
+let AllowPOST = false;
 
 const config = {
     type: Phaser.AUTO,
@@ -213,7 +213,8 @@ function create() {
     carsGroup = this.physics.add.group();
 
     const routeStopZones = new Map([
-        ['east-to-south', ['3.1']]
+        ['east-to-south', ['3.1']],
+        ['south-to-west-top', ['6.1']]
     ]);
 
     const spawnCarForRoute = route => {
@@ -300,6 +301,18 @@ function create() {
     const stopZone3Visual = this.add.rectangle(eastStopLineX, horizontalRoadTop + laneWidth * 1.5, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('3.1', stopZone3Visual);
 
+    const southStopZoneY = horizontalRoadBottom + laneWidth / 2;
+    const stopZone4 = this.add.zone(southArmLeft + laneWidth * 1.5, southStopZoneY, 80, 48);
+    stopZone4.name = '6.1';
+    stopZone4.axis = 'y';
+    this.physics.world.enable(stopZone4);
+    stopZone4.body.setAllowGravity(false);
+    stopZone4.body.moves = false;
+    this.stopZones.push(stopZone4);
+
+    const stopZone4Visual = this.add.rectangle(southArmLeft + laneWidth * 1.5, southStopZoneY, 80, 48, 0xe74c3c, 0.75);
+    stopZoneVisuals.set('6.1', stopZone4Visual);
+
     // // Destroyzone: Detectie voor het vernietigen van auto's
     // this.DestroyZone = this.add.zone(1600, 680, 48, 80);
     // this.physics.world.enable(this.DestroyZone);
@@ -346,10 +359,33 @@ function update(time, delta) {
         }
 
         const activeTarget = car.routePoints[car.routeIndex];
-        const targetAngle = Phaser.Math.Angle.Between(car.x, car.y, activeTarget.x, activeTarget.y);
+        const previousTarget = car.routePoints[Math.max(0, car.routeIndex - 1)] || activeTarget;
+        const segmentDx = activeTarget.x - previousTarget.x;
+        const segmentDy = activeTarget.y - previousTarget.y;
+        const segmentLenSq = segmentDx * segmentDx + segmentDy * segmentDy;
+        let followX = activeTarget.x;
+        let followY = activeTarget.y;
+        if (segmentLenSq > 0.01) {
+            const toCarX = car.x - previousTarget.x;
+            const toCarY = car.y - previousTarget.y;
+            let t = (toCarX * segmentDx + toCarY * segmentDy) / segmentLenSq;
+            t = Math.max(0, Math.min(1, t));
+            const segmentLen = Math.sqrt(segmentLenSq);
+            const lookahead = 24;
+            const tLookahead = Math.min(1, (t * segmentLen + lookahead) / segmentLen);
+            followX = previousTarget.x + segmentDx * tLookahead;
+            followY = previousTarget.y + segmentDy * tLookahead;
+        }
+        const targetAngle = Phaser.Math.Angle.Between(car.x, car.y, followX, followY);
         const desiredVelocityX = Math.cos(targetAngle) * car.routeSpeed;
         const desiredVelocityY = Math.sin(targetAngle) * car.routeSpeed;
         car.setRotation(targetAngle);
+        if (car.body && car.body.setSize) {
+            const baseWidth = car.displayWidth;
+            const baseHeight = car.displayHeight;
+            const isVertical = Math.abs(desiredVelocityY) > Math.abs(desiredVelocityX);
+            car.body.setSize(isVertical ? baseHeight : baseWidth, isVertical ? baseWidth : baseHeight, true);
+        }
         const carBounds = car.getBounds();
         const movingRight = desiredVelocityX >= 0;
         const carFrontX = movingRight ? carBounds.right : carBounds.left;
@@ -364,10 +400,16 @@ function update(time, delta) {
             if (car.passedZones.has(zone.name)) {
                 return;
             }
+            const zoneAxis = zone.axis === 'y' ? 'y' : 'x';
+            const movingPositiveZone = zoneAxis === 'x' ? movingRight : movingDown;
+            const carFrontAxisZone = zoneAxis === 'x' ? carFrontX : carFrontY;
             const zoneBounds = zone.getBounds();
-            const passed = primaryAxisIsX
-                ? (movingRight ? carFrontX > zoneBounds.right + 4 : carFrontX < zoneBounds.left - 4)
-                : (movingDown ? carFrontY > zoneBounds.bottom + 4 : carFrontY < zoneBounds.top - 4);
+            const zoneFarAxis = zoneAxis === 'x'
+                ? (movingPositiveZone ? zoneBounds.right : zoneBounds.left)
+                : (movingPositiveZone ? zoneBounds.bottom : zoneBounds.top);
+            const passed = movingPositiveZone
+                ? carFrontAxisZone > zoneFarAxis + 4
+                : carFrontAxisZone < zoneFarAxis - 4;
             if (passed) {
                 car.passedZones.add(zone.name);
                 if (car.stoppedAtZone === zone.name) {
@@ -380,6 +422,28 @@ function update(time, delta) {
         const movingPositive = primaryAxisIsX ? movingRight : movingDown;
         const carFrontAxis = primaryAxisIsX ? carFrontX : carFrontY;
         const carLaneAxis = primaryAxisIsX ? car.y : car.x;
+        const getZoneAxis = zone => (zone.axis === 'y' ? 'y' : 'x');
+        const getZoneDistance = zone => {
+            const zoneAxis = getZoneAxis(zone);
+            const movingPositiveZone = zoneAxis === 'x' ? movingRight : movingDown;
+            const carFrontAxisZone = zoneAxis === 'x' ? carFrontX : carFrontY;
+            const zoneBounds = zone.getBounds();
+            const zoneExtent = zoneAxis === 'x' ? zoneBounds.width : zoneBounds.height;
+            const zoneFrontAxis = zoneAxis === 'x'
+                ? (movingPositiveZone ? zoneBounds.left : zoneBounds.right)
+                : (movingPositiveZone ? zoneBounds.top : zoneBounds.bottom);
+            const distanceAhead = movingPositiveZone
+                ? zoneFrontAxis - carFrontAxisZone
+                : carFrontAxisZone - zoneFrontAxis;
+            return {
+                distanceAhead,
+                zoneAxis,
+                movingPositiveZone,
+                carFrontAxisZone,
+                zoneBounds,
+                zoneExtent
+            };
+        };
 
         const stopZonesAhead = this.stopZones.filter(zone => {
             if (car.passedZones && car.passedZones.has(zone.name)) {
@@ -388,37 +452,18 @@ function update(time, delta) {
             if (car.allowedZones && !car.allowedZones.has(zone.name)) {
                 return false;
             }
-            if (zone.axis && ((primaryAxisIsX && zone.axis !== 'x') || (!primaryAxisIsX && zone.axis !== 'y'))) {
-                return false;
-            }
-            const zoneBounds = zone.getBounds();
-            const zoneLaneAxis = primaryAxisIsX ? zone.y : zone.x;
-            const inSameLane = Math.abs(zoneLaneAxis - carLaneAxis) < laneWidth * 0.6;
-            const zoneFrontAxis = primaryAxisIsX
-                ? (movingPositive ? zoneBounds.left : zoneBounds.right)
-                : (movingPositive ? zoneBounds.top : zoneBounds.bottom);
-            const distanceAhead = movingPositive
-                ? zoneFrontAxis - carFrontAxis
-                : carFrontAxis - zoneFrontAxis;
-            const isAhead = distanceAhead >= -zone.width || car.stoppedAtZone === zone.name;
+            const zoneAxis = getZoneAxis(zone);
+            const zoneLaneAxis = zoneAxis === 'x' ? zone.y : zone.x;
+            const carLaneAxisZone = zoneAxis === 'x' ? car.y : car.x;
+            const inSameLane = Math.abs(zoneLaneAxis - carLaneAxisZone) < laneWidth * 0.6;
+            const { distanceAhead, zoneExtent } = getZoneDistance(zone);
+            const isAhead = distanceAhead >= -zoneExtent || car.stoppedAtZone === zone.name;
             return inSameLane && isAhead;
         });
         const closestZone = stopZonesAhead.length > 0 ?
             stopZonesAhead.reduce((closest, zone) => {
-                const zoneBounds = zone.getBounds();
-                const closestBounds = closest.getBounds();
-                const zoneFrontAxis = primaryAxisIsX
-                    ? (movingPositive ? zoneBounds.left : zoneBounds.right)
-                    : (movingPositive ? zoneBounds.top : zoneBounds.bottom);
-                const closestFrontAxis = primaryAxisIsX
-                    ? (movingPositive ? closestBounds.left : closestBounds.right)
-                    : (movingPositive ? closestBounds.top : closestBounds.bottom);
-                const distanceAhead = movingPositive
-                    ? zoneFrontAxis - carFrontAxis
-                    : carFrontAxis - zoneFrontAxis;
-                const closestDistance = movingPositive
-                    ? closestFrontAxis - carFrontAxis
-                    : carFrontAxis - closestFrontAxis;
+                const { distanceAhead } = getZoneDistance(zone);
+                const { distanceAhead: closestDistance } = getZoneDistance(closest);
                 return distanceAhead < closestDistance ? zone : closest;
             })
             : null;
@@ -445,20 +490,13 @@ function update(time, delta) {
 
         const zoneState = closestZone ? getTrafficLightState(closestZone.name) : 'red';
 
-        const distanceToZone = closestZone ? (() => {
-            const zoneBounds = closestZone.getBounds();
-            const zoneFrontAxis = primaryAxisIsX
-                ? (movingPositive ? zoneBounds.left : zoneBounds.right)
-                : (movingPositive ? zoneBounds.top : zoneBounds.bottom);
-            return movingPositive
-                ? zoneFrontAxis - carFrontAxis
-                : carFrontAxis - zoneFrontAxis;
-        })() : null;
+        const distanceToZone = closestZone ? getZoneDistance(closestZone).distanceAhead : null;
+        const closestZoneExtent = closestZone ? getZoneDistance(closestZone).zoneExtent : null;
 
         const redLightStop = (() => {
             if (!closestZone || zoneState !== 'red') return false;
             const distToZone = distanceToZone;
-            const carIsAtStopZone = distToZone <= redStopBuffer && distToZone > -closestZone.width;
+            const carIsAtStopZone = distToZone <= redStopBuffer && distToZone > -closestZoneExtent;
             return carIsAtStopZone || car.stoppedAtZone === closestZone.name;
         })();
 
@@ -486,21 +524,30 @@ function update(time, delta) {
             }
             car.setVelocity(0, 0);
         } else if (closestCarAhead) {
-            const distanceToCarAhead = movingRight
-                ? closestCarAhead.x - car.x
-                : car.x - closestCarAhead.x;
+            const distanceToCarAhead = primaryAxisIsX
+                ? (movingPositive ? closestCarAhead.x - car.x : car.x - closestCarAhead.x)
+                : (movingPositive ? closestCarAhead.y - car.y : car.y - closestCarAhead.y);
             if (distanceToCarAhead < minDistance) {
-                const followVelocityX = closestCarAhead.body.velocity.x + (movingRight ? -10 : 10);
-                car.setVelocity(followVelocityX, desiredVelocityY);
+                if (primaryAxisIsX) {
+                    const followVelocityX = closestCarAhead.body.velocity.x + (movingPositive ? -10 : 10);
+                    car.setVelocity(followVelocityX, desiredVelocityY);
+                } else {
+                    const followVelocityY = closestCarAhead.body.velocity.y + (movingPositive ? -10 : 10);
+                    car.setVelocity(desiredVelocityX, followVelocityY);
+                }
             } else if (distanceToCarAhead > minDistance + 20) {
                 car.setVelocity(desiredVelocityX, desiredVelocityY);
             } else {
-                car.setVelocity(closestCarAhead.body.velocity.x, desiredVelocityY);
+                if (primaryAxisIsX) {
+                    car.setVelocity(closestCarAhead.body.velocity.x, desiredVelocityY);
+                } else {
+                    car.setVelocity(desiredVelocityX, closestCarAhead.body.velocity.y);
+                }
             }
         } else if (closestZone) {
             const distanceToStopLine = distanceToZone;
 
-            if (distanceToStopLine < 80 && distanceToStopLine > -closestZone.width && !car.sentZones.includes(closestZone.name)) {
+            if (distanceToStopLine < 80 && distanceToStopLine > -closestZoneExtent && !car.sentZones.includes(closestZone.name)) {
                 car.sentZones.push(closestZone.name);
                 const zoneId = closestZone.name;
                 if (AllowPOST) {
