@@ -124,7 +124,7 @@ function create() {
         }
     };
 
-    const westStopLineX = 600;
+    const westStopLineX = 450;
     const eastStopLineX = 1000;
 
     // Verdrijvingsvlak op westzijde: maak van 3 rijstroken effectief 2
@@ -269,7 +269,7 @@ function create() {
     // Stopzones: Detectie voor stoplichten
     this.stopZones = [];
 
-    const stopZone1 = this.add.zone(600, 680, 48, 80);
+    const stopZone1 = this.add.zone(westStopLineX, 680, 48, 80);
     stopZone1.name = '8.1';
     stopZone1.axis = 'x';
     this.physics.world.enable(stopZone1);
@@ -277,7 +277,7 @@ function create() {
     stopZone1.body.moves = false;
     this.stopZones.push(stopZone1);
 
-    const stopZone1Visual = this.add.rectangle(600, 680, 48, 80, 0xe74c3c, 0.75);
+    const stopZone1Visual = this.add.rectangle(westStopLineX, 680, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('8.1', stopZone1Visual);
 
     const stopZone2 = this.add.zone(eastStopLineX, horizontalRoadTop + laneWidth / 2, 48, 80);
@@ -459,6 +459,9 @@ function update(time, delta) {
 
         const stopZonesAhead = this.stopZones.filter(zone => {
             if (car.passedZones && car.passedZones.has(zone.name)) {
+                return false;
+            }
+            if (zone.axis && zone.axis !== (primaryAxisIsX ? 'x' : 'y') && car.stoppedAtZone !== zone.name) {
                 return false;
             }
             if (car.allowedZones && !car.allowedZones.has(zone.name)) {
