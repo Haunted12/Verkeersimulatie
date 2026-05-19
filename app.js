@@ -203,40 +203,51 @@ function create() {
     const routesData = this.cache.json.get('routes') || {};
     this.routes = Array.isArray(routesData.routes) ? routesData.routes : [];
     this.routeById = new Map(this.routes.map(route => [route.id, route]));
-    this.spawnConfig = routesData.spawn || {};
-    const defaultRouteId = this.spawnConfig.routeId || (this.routes[0] && this.routes[0].id);
-    this.defaultRouteId = defaultRouteId;
-
-    let spawnRate = Number(this.spawnConfig.intervalMs) || 5000; // in miliseconden
+    const spawnConfigs = Array.isArray(routesData.spawns)
+        ? routesData.spawns
+        : Object.keys(routesData)
+            .filter(key => key.startsWith('spawn') && key !== 'spawns')
+            .map(key => routesData[key])
+            .filter(Boolean);
 
     carsGroup = this.physics.add.group();
 
+    const spawnCarForRoute = route => {
+        if (!route || !Array.isArray(route.points) || route.points.length < 2) {
+            return;
+        }
+
+        const startPoint = route.points[0];
+        const car = this.physics.add.sprite(startPoint.x, startPoint.y, 'car');
+        car.setScale(0.3);
+        car.setCollideWorldBounds(false);
+        car.sentZones = [];
+        car.stoppedAtZone = null;
+        car.routeId = route.id;
+        car.routePoints = route.points;
+        car.routeIndex = 1;
+        car.routeSpeed = Number(route.speed) || 100;
+        carsGroup.add(car);
+        cars.push(car);
+    };
+
     // Spawn mechanisme: Spawnt elke x seconden een auto
-    if (!defaultRouteId) {
+    if (this.routes.length === 0 || spawnConfigs.length === 0) {
         console.warn('Geen routes gevonden in routes.json');
     } else {
-        this.time.addEvent({
-            delay: spawnRate,
-            callback: () => {
-                const route = this.routeById.get(this.defaultRouteId);
-                if (!route || !Array.isArray(route.points) || route.points.length < 2) {
-                    return;
-                }
+        spawnConfigs.forEach(spawnConfig => {
+            const routeId = spawnConfig && spawnConfig.routeId;
+            const route = routeId ? this.routeById.get(routeId) : this.routes[0];
+            if (!route) {
+                return;
+            }
 
-                const startPoint = route.points[0];
-                const car = this.physics.add.sprite(startPoint.x, startPoint.y, 'car');
-                car.setScale(0.3);
-                car.setCollideWorldBounds(false);
-                car.sentZones = [];
-                car.stoppedAtZone = null;
-                car.routeId = route.id;
-                car.routePoints = route.points;
-                car.routeIndex = 1;
-                car.routeSpeed = Number(route.speed) || 100;
-                carsGroup.add(car);
-                cars.push(car);
-            },
-            loop: true
+            const spawnRate = Number(spawnConfig && spawnConfig.intervalMs) || 5000; // in miliseconden
+            this.time.addEvent({
+                delay: spawnRate,
+                callback: () => spawnCarForRoute(route),
+                loop: true
+            });
         });
     }
 
@@ -265,11 +276,11 @@ function create() {
     const stopZone2Visual = this.add.rectangle(eastStopLineX, horizontalRoadTop + laneWidth / 2, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('2.1', stopZone2Visual);
 
-    // Destroyzone: Detectie voor het vernietigen van auto's
-    this.DestroyZone = this.add.zone(1600, 680, 48, 80);
-    this.physics.world.enable(this.DestroyZone);
-    this.DestroyZone.body.setAllowGravity(false);
-    this.DestroyZone.body.moves = false;
+    // // Destroyzone: Detectie voor het vernietigen van auto's
+    // this.DestroyZone = this.add.zone(1600, 680, 48, 80);
+    // this.physics.world.enable(this.DestroyZone);
+    // this.DestroyZone.body.setAllowGravity(false);
+    // this.DestroyZone.body.moves = false;
 
     // this.lightText = this.add.text(20, 20, 'Licht: rood', {
     //     fontSize: '24px',
@@ -314,32 +325,56 @@ function update(time, delta) {
         const targetAngle = Phaser.Math.Angle.Between(car.x, car.y, activeTarget.x, activeTarget.y);
         const desiredVelocityX = Math.cos(targetAngle) * car.routeSpeed;
         const desiredVelocityY = Math.sin(targetAngle) * car.routeSpeed;
+        car.setRotation(targetAngle);
         const carBounds = car.getBounds();
-        const carFront = carBounds.right;
+        const movingRight = desiredVelocityX >= 0;
+        const carFrontX = movingRight ? carBounds.right : carBounds.left;
 
         const laneWidth = this.laneWidth || 80;
         const stopZonesAhead = this.stopZones.filter(zone => {
             const inSameLane = Math.abs(zone.y - car.y) < laneWidth * 0.6;
-            const isAhead = zone.getBounds().right > carBounds.left - 20 || car.stoppedAtZone === zone.name;
+            const zoneBounds = zone.getBounds();
+            const distanceAhead = movingRight
+                ? zoneBounds.left - carFrontX
+                : carFrontX - zoneBounds.right;
+            const isAhead = distanceAhead >= -zone.width || car.stoppedAtZone === zone.name;
             return inSameLane && isAhead;
         });
         const closestZone = stopZonesAhead.length > 0 ?
-            stopZonesAhead.reduce((closest, zone) =>
-                zone.getBounds().left - carBounds.left < closest.getBounds().left - carBounds.left ? zone : closest)
+            stopZonesAhead.reduce((closest, zone) => {
+                const zoneBounds = zone.getBounds();
+                const closestBounds = closest.getBounds();
+                const distanceAhead = movingRight
+                    ? zoneBounds.left - carFrontX
+                    : carFrontX - zoneBounds.right;
+                const closestDistance = movingRight
+                    ? closestBounds.left - carFrontX
+                    : carFrontX - closestBounds.right;
+                return distanceAhead < closestDistance ? zone : closest;
+            })
             : null;
 
-        const carsAhead = cars.filter(c => c.x > car.x && Math.abs(c.y - car.y) < 50);
+        const carsAhead = cars.filter(c =>
+            (movingRight ? c.x > car.x : c.x < car.x) && Math.abs(c.y - car.y) < 50);
         const closestCarAhead = carsAhead.length > 0 ?
-            carsAhead.reduce((closest, c) => c.x < closest.x ? c : closest) : null;
+            carsAhead.reduce((closest, c) =>
+                (movingRight ? c.x < closest.x : c.x > closest.x) ? c : closest) : null;
 
         const minDistance = 160;
         const redStopBuffer = 80;
 
         const zoneState = closestZone ? getTrafficLightState(closestZone.name) : 'red';
 
+        const distanceToZone = closestZone ? (() => {
+            const zoneBounds = closestZone.getBounds();
+            return movingRight
+                ? zoneBounds.left - carFrontX
+                : carFrontX - zoneBounds.right;
+        })() : null;
+
         const redLightStop = (() => {
             if (!closestZone || zoneState !== 'red') return false;
-            const distToZone = closestZone.getBounds().left - carFront;
+            const distToZone = distanceToZone;
             const carIsAtStopZone = distToZone <= redStopBuffer && distToZone > -closestZone.width;
             return carIsAtStopZone || car.stoppedAtZone === closestZone.name;
         })();
@@ -368,16 +403,19 @@ function update(time, delta) {
             }
             car.setVelocity(0, 0);
         } else if (closestCarAhead) {
-            const distanceToCarAhead = closestCarAhead.x - car.x;
+            const distanceToCarAhead = movingRight
+                ? closestCarAhead.x - car.x
+                : car.x - closestCarAhead.x;
             if (distanceToCarAhead < minDistance) {
-                car.setVelocity(closestCarAhead.body.velocity.x - 10, desiredVelocityY);
+                const followVelocityX = closestCarAhead.body.velocity.x + (movingRight ? -10 : 10);
+                car.setVelocity(followVelocityX, desiredVelocityY);
             } else if (distanceToCarAhead > minDistance + 20) {
                 car.setVelocity(desiredVelocityX, desiredVelocityY);
             } else {
                 car.setVelocity(closestCarAhead.body.velocity.x, desiredVelocityY);
             }
         } else if (closestZone) {
-            const distanceToStopLine = closestZone.getBounds().left - carFront;
+            const distanceToStopLine = distanceToZone;
 
             if (distanceToStopLine < 80 && distanceToStopLine > -closestZone.width && !car.sentZones.includes(closestZone.name)) {
                 car.sentZones.push(closestZone.name);

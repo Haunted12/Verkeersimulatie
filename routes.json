@@ -1,16 +1,30 @@
 {
   "routes": [
     {
-      "id": "main",
+      "id": "west-to-east-bottom",
       "speed": 100,
       "points": [
         { "x": 160, "y": 680 },
         { "x": 1600, "y": 680 }
       ]
+    },
+    {
+      "id": "east-to-west-top",
+      "speed": 100,
+      "points": [
+        { "x": 1600, "y": 520 },
+        { "x": 0, "y": 520 }
+      ]
     }
   ],
-  "spawn": {
-    "routeId": "main",
-    "intervalMs": 5000
-  }
+  "spawns": [
+    {
+      "routeId": "west-to-east-bottom",
+      "intervalMs": 5000
+    },
+    {
+      "routeId": "east-to-west-top",
+      "intervalMs": 5000
+    }
+  ]
 }
