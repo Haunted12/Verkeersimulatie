@@ -212,6 +212,10 @@ function create() {
 
     carsGroup = this.physics.add.group();
 
+    const routeStopZones = new Map([
+        ['east-to-south', ['3.1']]
+    ]);
+
     const spawnCarForRoute = route => {
         if (!route || !Array.isArray(route.points) || route.points.length < 2) {
             return;
@@ -223,6 +227,9 @@ function create() {
         car.setCollideWorldBounds(false);
         car.sentZones = [];
         car.stoppedAtZone = null;
+        car.passedZones = new Set();
+        const allowedZones = routeStopZones.get(route.id);
+        car.allowedZones = allowedZones ? new Set(allowedZones) : null;
         car.routeId = route.id;
         car.routePoints = route.points;
         car.routeIndex = 1;
@@ -262,6 +269,7 @@ function create() {
 
     const stopZone1 = this.add.zone(600, 680, 48, 80);
     stopZone1.name = '8.1';
+    stopZone1.axis = 'x';
     this.physics.world.enable(stopZone1);
     stopZone1.body.setAllowGravity(false);
     stopZone1.body.moves = false;
@@ -272,6 +280,7 @@ function create() {
 
     const stopZone2 = this.add.zone(eastStopLineX, horizontalRoadTop + laneWidth / 2, 48, 80);
     stopZone2.name = '2.1';
+    stopZone2.axis = 'x';
     this.physics.world.enable(stopZone2);
     stopZone2.body.setAllowGravity(false);
     stopZone2.body.moves = false;
@@ -279,6 +288,17 @@ function create() {
 
     const stopZone2Visual = this.add.rectangle(eastStopLineX, horizontalRoadTop + laneWidth / 2, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('2.1', stopZone2Visual);
+
+    const stopZone3 = this.add.zone(eastStopLineX, horizontalRoadTop + laneWidth * 1.5, 48, 80);
+    stopZone3.name = '3.1';
+    stopZone3.axis = 'x';
+    this.physics.world.enable(stopZone3);
+    stopZone3.body.setAllowGravity(false);
+    stopZone3.body.moves = false;
+    this.stopZones.push(stopZone3);
+
+    const stopZone3Visual = this.add.rectangle(eastStopLineX, horizontalRoadTop + laneWidth * 1.5, 48, 80, 0xe74c3c, 0.75);
+    stopZoneVisuals.set('3.1', stopZone3Visual);
 
     // // Destroyzone: Detectie voor het vernietigen van auto's
     // this.DestroyZone = this.add.zone(1600, 680, 48, 80);
@@ -333,14 +353,53 @@ function update(time, delta) {
         const carBounds = car.getBounds();
         const movingRight = desiredVelocityX >= 0;
         const carFrontX = movingRight ? carBounds.right : carBounds.left;
+        const movingDown = desiredVelocityY >= 0;
+        const carFrontY = movingDown ? carBounds.bottom : carBounds.top;
+
+        if (!car.passedZones) {
+            car.passedZones = new Set();
+        }
+        const primaryAxisIsX = Math.abs(desiredVelocityX) >= Math.abs(desiredVelocityY);
+        this.stopZones.forEach(zone => {
+            if (car.passedZones.has(zone.name)) {
+                return;
+            }
+            const zoneBounds = zone.getBounds();
+            const passed = primaryAxisIsX
+                ? (movingRight ? carFrontX > zoneBounds.right + 4 : carFrontX < zoneBounds.left - 4)
+                : (movingDown ? carFrontY > zoneBounds.bottom + 4 : carFrontY < zoneBounds.top - 4);
+            if (passed) {
+                car.passedZones.add(zone.name);
+                if (car.stoppedAtZone === zone.name) {
+                    car.stoppedAtZone = null;
+                }
+            }
+        });
 
         const laneWidth = this.laneWidth || 80;
+        const movingPositive = primaryAxisIsX ? movingRight : movingDown;
+        const carFrontAxis = primaryAxisIsX ? carFrontX : carFrontY;
+        const carLaneAxis = primaryAxisIsX ? car.y : car.x;
+
         const stopZonesAhead = this.stopZones.filter(zone => {
-            const inSameLane = Math.abs(zone.y - car.y) < laneWidth * 0.6;
+            if (car.passedZones && car.passedZones.has(zone.name)) {
+                return false;
+            }
+            if (car.allowedZones && !car.allowedZones.has(zone.name)) {
+                return false;
+            }
+            if (zone.axis && ((primaryAxisIsX && zone.axis !== 'x') || (!primaryAxisIsX && zone.axis !== 'y'))) {
+                return false;
+            }
             const zoneBounds = zone.getBounds();
-            const distanceAhead = movingRight
-                ? zoneBounds.left - carFrontX
-                : carFrontX - zoneBounds.right;
+            const zoneLaneAxis = primaryAxisIsX ? zone.y : zone.x;
+            const inSameLane = Math.abs(zoneLaneAxis - carLaneAxis) < laneWidth * 0.6;
+            const zoneFrontAxis = primaryAxisIsX
+                ? (movingPositive ? zoneBounds.left : zoneBounds.right)
+                : (movingPositive ? zoneBounds.top : zoneBounds.bottom);
+            const distanceAhead = movingPositive
+                ? zoneFrontAxis - carFrontAxis
+                : carFrontAxis - zoneFrontAxis;
             const isAhead = distanceAhead >= -zone.width || car.stoppedAtZone === zone.name;
             return inSameLane && isAhead;
         });
@@ -348,21 +407,38 @@ function update(time, delta) {
             stopZonesAhead.reduce((closest, zone) => {
                 const zoneBounds = zone.getBounds();
                 const closestBounds = closest.getBounds();
-                const distanceAhead = movingRight
-                    ? zoneBounds.left - carFrontX
-                    : carFrontX - zoneBounds.right;
-                const closestDistance = movingRight
-                    ? closestBounds.left - carFrontX
-                    : carFrontX - closestBounds.right;
+                const zoneFrontAxis = primaryAxisIsX
+                    ? (movingPositive ? zoneBounds.left : zoneBounds.right)
+                    : (movingPositive ? zoneBounds.top : zoneBounds.bottom);
+                const closestFrontAxis = primaryAxisIsX
+                    ? (movingPositive ? closestBounds.left : closestBounds.right)
+                    : (movingPositive ? closestBounds.top : closestBounds.bottom);
+                const distanceAhead = movingPositive
+                    ? zoneFrontAxis - carFrontAxis
+                    : carFrontAxis - zoneFrontAxis;
+                const closestDistance = movingPositive
+                    ? closestFrontAxis - carFrontAxis
+                    : carFrontAxis - closestFrontAxis;
                 return distanceAhead < closestDistance ? zone : closest;
             })
             : null;
 
-        const carsAhead = cars.filter(c =>
-            (movingRight ? c.x > car.x : c.x < car.x) && Math.abs(c.y - car.y) < 50);
+        const carsAhead = cars.filter(c => {
+            const axisAhead = primaryAxisIsX
+                ? (movingPositive ? c.x > car.x : c.x < car.x)
+                : (movingPositive ? c.y > car.y : c.y < car.y);
+            const lateralDiff = primaryAxisIsX
+                ? Math.abs(c.y - car.y)
+                : Math.abs(c.x - car.x);
+            return axisAhead && lateralDiff < 50;
+        });
         const closestCarAhead = carsAhead.length > 0 ?
-            carsAhead.reduce((closest, c) =>
-                (movingRight ? c.x < closest.x : c.x > closest.x) ? c : closest) : null;
+            carsAhead.reduce((closest, c) => {
+                if (primaryAxisIsX) {
+                    return (movingPositive ? c.x < closest.x : c.x > closest.x) ? c : closest;
+                }
+                return (movingPositive ? c.y < closest.y : c.y > closest.y) ? c : closest;
+            }) : null;
 
         const minDistance = 160;
         const redStopBuffer = 80;
@@ -371,9 +447,12 @@ function update(time, delta) {
 
         const distanceToZone = closestZone ? (() => {
             const zoneBounds = closestZone.getBounds();
-            return movingRight
-                ? zoneBounds.left - carFrontX
-                : carFrontX - zoneBounds.right;
+            const zoneFrontAxis = primaryAxisIsX
+                ? (movingPositive ? zoneBounds.left : zoneBounds.right)
+                : (movingPositive ? zoneBounds.top : zoneBounds.bottom);
+            return movingPositive
+                ? zoneFrontAxis - carFrontAxis
+                : carFrontAxis - zoneFrontAxis;
         })() : null;
 
         const redLightStop = (() => {
