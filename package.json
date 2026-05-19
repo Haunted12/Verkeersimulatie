@@ -1,0 +1,9 @@
+{
+  "name": "verkeersimulatie",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "posttest": "node posttest.js",
+    "posttest.js": "node posttest.js"
+  }
+}
