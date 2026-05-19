@@ -1,5 +1,5 @@
 // (typeof window !== 'undefined') ? '/data' :
-let backendUrl = (typeof window !== 'undefined') ? '/data' : 'http://172.16.48.65:8080/ack';
+let backendUrl = (typeof window !== 'undefined') ? '/data' : '';
 let AllowPOST = false;
 
 const config = {
