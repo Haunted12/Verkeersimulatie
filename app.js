@@ -242,7 +242,11 @@ function create() {
                 return;
             }
 
-            const spawnRate = Number(spawnConfig && spawnConfig.intervalMs) || 5000; // in miliseconden
+            const rawInterval = Number(spawnConfig && spawnConfig.intervalMs);
+            if (!Number.isFinite(rawInterval) || rawInterval <= 0) {
+                return;
+            }
+            const spawnRate = rawInterval; // in miliseconden
             this.time.addEvent({
                 delay: spawnRate,
                 callback: () => spawnCarForRoute(route),
