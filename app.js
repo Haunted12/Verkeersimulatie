@@ -5,6 +5,7 @@ const backendPostUrls = (typeof window !== 'undefined')
     ? ['http://172.16.48.183:8000/post', '/post']
     : ['http://172.16.48.183:8000/post'];
 let AllowPOST = true;
+const enableExplosions = true;
 
 function postToBackends(payload) {
     if (!AllowPOST) {
@@ -18,6 +19,16 @@ function postToBackends(payload) {
             body: JSON.stringify(payload)
         }).catch(error => console.warn('POST mislukt:', url, error));
     });
+}
+
+function spawnExplosion(scene, x, y) {
+    if (!enableExplosions || !scene) {
+        return;
+    }
+
+    const explosion = scene.add.sprite(x, y, 'explosion');
+    explosion.setScale(0.25);
+    scene.time.delayedCall(2000, () => explosion.destroy());
 }
 
 const config = {
@@ -110,6 +121,7 @@ function spawnTrain(scene, direction) {
         : scene.trainMaxY + spawnOffset;
     const train = scene.physics.add.sprite(scene.trainTrackX, startY, 'train');
     train.setScale(0.1);
+    train.hasCollided = false;
     train.setVelocityY(scene.trainSpeed * direction);
     train.setCollideWorldBounds(false);
     scene.train = train;
@@ -186,6 +198,7 @@ function preload() {
     this.load.image('car', 'assets/car.png');
     this.load.image('track', 'assets/track.png');
     this.load.image('train', 'assets/train.png');
+    this.load.image('explosion', 'assets/explosion.png');
     this.load.json('routes', 'routes.json');
 }
 
@@ -384,6 +397,29 @@ function create() {
 
     carsGroup = this.physics.add.group();
 
+    const handleCarCollision = (carA, carB) => {
+        if (!carA || !carB || carA === carB) {
+            return;
+        }
+        if (carA.hasCollided || carB.hasCollided) {
+            return;
+        }
+        carA.hasCollided = true;
+        carB.hasCollided = true;
+        carA.setVelocity(0, 0);
+        carB.setVelocity(0, 0);
+        spawnExplosion(this, (carA.x + carB.x) / 2, (carA.y + carB.y) / 2);
+    };
+
+    const canProcessCarCollision = (carA, carB) => {
+        if (!carA || !carB || carA === carB) {
+            return false;
+        }
+        return !carA.hasCollided && !carB.hasCollided;
+    };
+
+    this.physics.add.collider(carsGroup, carsGroup, handleCarCollision, canProcessCarCollision, this);
+
     const routeStopZones = new Map([
         ['east-to-south', ['3.1']],
         ['south-to-west-top', ['6.1']],
@@ -402,6 +438,7 @@ function create() {
         car.sentZones = [];
         car.stoppedAtZone = null;
         car.passedZones = new Set();
+        car.hasCollided = false;
         const allowedZones = routeStopZones.get(route.id);
         car.allowedZones = allowedZones ? new Set(allowedZones) : null;
         car.routeId = route.id;
@@ -508,6 +545,19 @@ function create() {
 }
 
 function update(time, delta) {
+    if (this.train) {
+        this.physics.overlap(carsGroup, this.train, (car, train) => {
+            if (!car || !train) {
+                return;
+            }
+            if (car.hasCollided) {
+                return;
+            }
+            car.hasCollided = true;
+            car.setVelocity(0, 0);
+            spawnExplosion(this, (car.x + train.x) / 2, (car.y + train.y) / 2);
+        });
+    }
     if (this.train) {
         const despawnMargin = 40;
         const reachedBottom = this.train.y > this.trainMaxY + despawnMargin;
