@@ -1,5 +1,5 @@
 // (typeof window !== 'undefined') ? '/data' :
-let backendUrl = (typeof window !== 'undefined') ? '/data' : '';
+let backendUrl = (typeof window !== 'undefined') ? '/data' : 'http://172.16.48.170:8000/post';
 let AllowPOST = true;
 
 const config = {
@@ -66,7 +66,7 @@ function scheduleTrainApproach(scene, payload) {
     }
 
     const delayMs = Math.max(0, targetTime - Date.now());
-    console.log('[TRAIN] Approach scheduled', {
+    console.log('[TREIN] Aankomst ingepland', {
         id: payload.id,
         expectedArrival: payload.expectedArrival,
         delayMs
@@ -97,7 +97,7 @@ function spawnTrain(scene, direction) {
     scene.train = train;
     scene.trainDirection = direction;
     scene.lastTrainSpawnAt = Date.now();
-    console.log('[TRAIN] Spawned', {
+    console.log('[TREIN] Spawned', {
         direction,
         startY
     });
@@ -313,7 +313,6 @@ function create() {
     this.crossingGateState = 'open';
     this.trainSpawnCooldownMs = 10000;
     this.lastTrainSpawnAt = 0;
-    this.gateAutoOpenTimer = null;
 
     const crossingCenterY = horizontalRoadTop + horizontalRoadHeight / 2;
     const lineOffsetX = laneWidth * 0.9;
@@ -323,15 +322,15 @@ function create() {
     const rightLine = this.add.rectangle(trackX + lineOffsetX, crossingCenterY, lineWidth, lineHeight, 0x2ecc71, 1);
     this.crossingLines = [leftLine, rightLine];
 
-    const trainIntervalMs = Math.max(1, 5) * 60 * 1000;
+    const trainIntervalMs = Math.max(1, 1) * 60 * 1000;
     this.time.addEvent({
         delay: trainIntervalMs,
         callback: () => {
             const roll = Math.random();
-            if (roll > 0.5) {
-                console.log('[TRAIN] No approach this cycle', {
+            if (roll > 1) {
+                console.log('[TREIN] Geen aankomst deze cyclus', {
                     roll,
-                    chance: 0.5
+                    chance: 1
                 });
                 return;
             }
@@ -355,7 +354,7 @@ function create() {
                     body: JSON.stringify(payload)
                 }).catch(error => console.warn('Fout bij trainApproach POST:', error));
             }
-            console.log('TrainApproach gepland:', payload);
+            console.log('Trein-approach gepland:', payload);
         },
         loop: true
     });
@@ -502,23 +501,7 @@ function update(time, delta) {
         if (reachedBottom || reachedTop) {
             this.train.destroy();
             this.train = null;
-            if (this.crossingGateState !== 'open') {
-                if (this.gateAutoOpenTimer) {
-                    this.gateAutoOpenTimer.remove(false);
-                }
-                this.gateAutoOpenTimer = this.time.delayedCall(2000, () => {
-                    setCrossingLinesState(this, 'open');
-                });
-            }
         }
-    }
-
-    if (this.crossingGateState === 'open' && Array.isArray(this.crossingLines)) {
-        const trainNearCrossing = this.train
-            ? Math.abs(this.train.y - this.crossingLines[0].y) < 120
-            : false;
-        const lineColor = trainNearCrossing ? 0xe74c3c : 0x2ecc71;
-        this.crossingLines.forEach(line => line.setFillStyle(lineColor, 1));
     }
     cars.forEach(car => {
         if (!Array.isArray(car.routePoints) || car.routePoints.length < 2) {
