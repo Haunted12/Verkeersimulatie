@@ -1,6 +1,24 @@
-// (typeof window !== 'undefined') ? '/data' :
-let backendUrl = (typeof window !== 'undefined') ? '/data' : '172.16.48.183:8000/post';
+const backendGetUrl = (typeof window !== 'undefined')
+    ? '/data'
+    : 'http://0.0.0.0:5501/data';
+const backendPostUrls = (typeof window !== 'undefined')
+    ? ['http://172.16.48.183:8000/post', '/post']
+    : ['http://172.16.48.183:8000/post'];
 let AllowPOST = true;
+
+function postToBackends(payload) {
+    if (!AllowPOST) {
+        return;
+    }
+
+    backendPostUrls.forEach(url => {
+        fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).catch(error => console.warn('POST mislukt:', url, error));
+    });
+}
 
 const config = {
     type: Phaser.AUTO,
@@ -132,7 +150,7 @@ function applyTrafficLightState(zoneId, state, scene) {
 
 async function syncTrafficLightStates(scene) {
     try {
-        const response = await fetch(backendUrl, {
+        const response = await fetch(backendGetUrl, {
             method: 'GET'
         });
 
@@ -160,6 +178,7 @@ async function syncTrafficLightStates(scene) {
         console.warn('Kon verkeerslichtstatus niet ophalen:', error);
     }
 }
+
 
 const game = new Phaser.Game(config);
 
@@ -347,13 +366,7 @@ function create() {
                 ],
                 timestamp: new Date().toISOString()
             };
-            if (AllowPOST) {
-                fetch(backendUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                }).catch(error => console.warn('Fout bij trainApproach POST:', error));
-            }
+            postToBackends(payload);
             console.log('Trein-approach gepland:', payload);
         },
         loop: true
@@ -483,7 +496,7 @@ function create() {
 
     const stopZone5Visual = this.add.rectangle(southArmLeft + laneWidth * 2.5, southStopZoneY, 80, 48, 0xe74c3c, 0.75);
     stopZoneVisuals.set('4.1', stopZone5Visual);
-    
+
     syncTrafficLightStates(this);
 
     this.time.addEvent({
@@ -491,6 +504,7 @@ function create() {
         callback: () => syncTrafficLightStates(this),
         loop: true
     });
+    
 }
 
 function update(time, delta) {
@@ -682,18 +696,11 @@ function update(time, delta) {
             if (!car.sentZones.includes(closestZone.name)) {
                 car.sentZones.push(closestZone.name);
                 const zoneId = closestZone.name;
-                if (AllowPOST) {
-                    fetch(backendUrl, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                            "messages": [{ "type": "vehicleWaiting", "message": { "id": zoneId } }],
-                            "timestamp": new Date().toISOString()
-                        })
-                    }).then((result) => {
-                    console.log(result.status + ' Post verstuurd voor zone ' + zoneId);
-                })
-                }
+                const payload = {
+                    messages: [{ type: 'vehicleWaiting', message: { id: zoneId } }],
+                    timestamp: new Date().toISOString()
+                };
+                postToBackends(payload);
             }
             car.setVelocity(0, 0);
         } else if (closestCarAhead) {
@@ -723,27 +730,10 @@ function update(time, delta) {
             if (distanceToStopLine < 80 && distanceToStopLine > -closestZoneExtent && !car.sentZones.includes(closestZone.name)) {
                 car.sentZones.push(closestZone.name);
                 const zoneId = closestZone.name;
-                if (AllowPOST) {
-                    fetch(backendUrl, {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json"
-                        },
-                        body: JSON.stringify({
-                        "messages":[
-                            {
-                                "type": "vehicleWaiting",
-                                "message": {
-                                    "id": zoneId
-                                }
-                            }
-                        ],
-                        // "timestamp": new Date().toISOString()
-                    })
-                }).then((result) => {
-                    console.log("Status: " + result.status + ' Post verstuurd voor zone ' + zoneId);
-                })
-                }
+                const payload = {
+                    messages: [{ type: 'vehicleWaiting', message: { id: zoneId } }]
+                };
+                postToBackends(payload);
             }
 
             const shouldStop = zoneState === 'red' &&
