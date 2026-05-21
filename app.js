@@ -1,5 +1,5 @@
 // (typeof window !== 'undefined') ? '/data' :
-let backendUrl = (typeof window !== 'undefined') ? '/data' : 'http://172.16.48.170:8000/post';
+let backendUrl = (typeof window !== 'undefined') ? '/data' : '172.16.48.183:8000/post';
 let AllowPOST = true;
 
 const config = {
@@ -690,8 +690,9 @@ function update(time, delta) {
                             "messages": [{ "type": "vehicleWaiting", "message": { "id": zoneId } }],
                             "timestamp": new Date().toISOString()
                         })
-                    }).catch(error => console.warn('Fout bij POST-verzoek:', error));
-                    console.log(`POST verstuurd voor zone ${zoneId}`);
+                    }).then((result) => {
+                    console.log(result.status + ' Post verstuurd voor zone ' + zoneId);
+                })
                 }
             }
             car.setVelocity(0, 0);
@@ -737,10 +738,11 @@ function update(time, delta) {
                                 }
                             }
                         ],
-                        "timestamp": new Date().toISOString()
+                        // "timestamp": new Date().toISOString()
                     })
-                }).catch(error => console.warn('Fout bij POST-verzoek:', error));
-                    console.log(`POST verstuurd voor zone ${zoneId}`);
+                }).then((result) => {
+                    console.log("Status: " + result.status + ' Post verstuurd voor zone ' + zoneId);
+                })
                 }
             }
 

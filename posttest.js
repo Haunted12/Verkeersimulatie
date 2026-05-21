@@ -1,4 +1,4 @@
-fetch("http://0.0.0.0:5501/post", {
+fetch("http://172.16.48.183:8000/post", {
   method: "POST",
   headers: {
     "Content-Type": "application/json"
@@ -82,3 +82,21 @@ fetch("http://0.0.0.0:5501/post", {
 //   })
 // });
 
+// fetch("http://172.16.48.183:8000/post", {
+//   method: "POST",
+//   headers: {
+//     "Content-Type": "application/json"
+//   },
+//   body: JSON.stringify({
+//     "messages": [
+//       {
+//         "type": "trainApproach",
+//         "message": {
+//           "id": "train-1",
+//           "expectedArrival": new Date(Date.now() + 1000).toISOString()
+//         }
+//       }
+//     ],
+//     "timestamp": new Date().toISOString()
+//   })
+// });
