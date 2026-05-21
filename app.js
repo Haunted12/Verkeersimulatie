@@ -66,6 +66,11 @@ function scheduleTrainApproach(scene, payload) {
     }
 
     const delayMs = Math.max(0, targetTime - Date.now());
+    console.log('[TRAIN] Approach scheduled', {
+        id: payload.id,
+        expectedArrival: payload.expectedArrival,
+        delayMs
+    });
     const timer = scene.time.delayedCall(delayMs, () => {
         scene.trainApproachTimers.delete(payload.id);
         if (!scene.train && canSpawnTrain(scene)) {
@@ -92,6 +97,10 @@ function spawnTrain(scene, direction) {
     scene.train = train;
     scene.trainDirection = direction;
     scene.lastTrainSpawnAt = Date.now();
+    console.log('[TRAIN] Spawned', {
+        direction,
+        startY
+    });
 }
 
 function getTrafficLightState(zoneId) {
@@ -318,10 +327,15 @@ function create() {
     this.time.addEvent({
         delay: trainIntervalMs,
         callback: () => {
-            if (Math.random() > 0.2) {
+            const roll = Math.random();
+            if (roll > 0.5) {
+                console.log('[TRAIN] No approach this cycle', {
+                    roll,
+                    chance: 0.5
+                });
                 return;
             }
-            const expectedArrival = new Date(Date.now() + 30 * 1000).toISOString();
+            const expectedArrival = new Date(Date.now() + 60 * 1000).toISOString();
             const payload = {
                 messages: [
                     {
