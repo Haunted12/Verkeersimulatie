@@ -1,6 +1,6 @@
 // (typeof window !== 'undefined') ? '/data' :
 let backendUrl = (typeof window !== 'undefined') ? '/data' : '';
-let AllowPOST = false;
+let AllowPOST = true;
 
 const config = {
     type: Phaser.AUTO,
@@ -23,6 +23,76 @@ let cars = [];
 let carsGroup;
 let trafficLightStates = new Map();
 let stopZoneVisuals = new Map();
+
+function setCrossingLinesState(scene, state) {
+    if (!Array.isArray(scene.crossingLines)) {
+        return;
+    }
+
+    const normalizedState = state === 'closing' || state === 'closed' ? 'closed' : 'open';
+    scene.crossingGateState = normalizedState;
+    const lineColor = normalizedState === 'closed' ? 0xe74c3c : 0x2ecc71;
+    scene.crossingLines.forEach(line => line.setFillStyle(lineColor, 1));
+}
+
+function scheduleTrainApproach(scene, payload) {
+    if (!payload || !payload.id || !payload.expectedArrival) {
+        return;
+    }
+
+    const targetTime = Date.parse(payload.expectedArrival);
+    if (!Number.isFinite(targetTime)) {
+        return;
+    }
+
+    if (!scene.lastTrainApproachById) {
+        scene.lastTrainApproachById = new Map();
+    }
+
+    const lastHandledAt = scene.lastTrainApproachById.get(payload.id);
+    if (Number.isFinite(lastHandledAt) && targetTime <= lastHandledAt) {
+        return;
+    }
+    scene.lastTrainApproachById.set(payload.id, targetTime);
+
+    if (!scene.trainApproachTimers) {
+        scene.trainApproachTimers = new Map();
+    }
+
+    const existingTimer = scene.trainApproachTimers.get(payload.id);
+    if (existingTimer) {
+        existingTimer.remove(false);
+        scene.trainApproachTimers.delete(payload.id);
+    }
+
+    const delayMs = Math.max(0, targetTime - Date.now());
+    const timer = scene.time.delayedCall(delayMs, () => {
+        scene.trainApproachTimers.delete(payload.id);
+        if (!scene.train && canSpawnTrain(scene)) {
+            spawnTrain(scene, 1);
+        }
+    });
+    scene.trainApproachTimers.set(payload.id, timer);
+}
+
+function canSpawnTrain(scene) {
+    const lastSpawnAt = scene.lastTrainSpawnAt || 0;
+    return Date.now() - lastSpawnAt >= scene.trainSpawnCooldownMs;
+}
+
+function spawnTrain(scene, direction) {
+    const spawnOffset = 20;
+    const startY = direction > 0
+        ? scene.trainMinY - spawnOffset
+        : scene.trainMaxY + spawnOffset;
+    const train = scene.physics.add.sprite(scene.trainTrackX, startY, 'train');
+    train.setScale(0.1);
+    train.setVelocityY(scene.trainSpeed * direction);
+    train.setCollideWorldBounds(false);
+    scene.train = train;
+    scene.trainDirection = direction;
+    scene.lastTrainSpawnAt = Date.now();
+}
 
 function getTrafficLightState(zoneId) {
     return trafficLightStates.get(zoneId) || 'red';
@@ -63,9 +133,19 @@ async function syncTrafficLightStates(scene) {
 
         const data = await response.json();
         const trafficLightStates = data.trafficLightStates || {};
+        const crossingGateStates = data.crossingGateStates || {};
+        const trainApproachStates = data.trainApproachStates || {};
 
         Object.entries(trafficLightStates).forEach(([zoneId, state]) => {
             applyTrafficLightState(zoneId, state, scene);
+        });
+
+        Object.values(crossingGateStates).forEach(state => {
+            setCrossingLinesState(scene, state);
+        });
+
+        Object.values(trainApproachStates).forEach(payload => {
+            scheduleTrainApproach(scene, payload);
         });
     } catch (error) {
         console.warn('Kon verkeerslichtstatus niet ophalen:', error);
@@ -77,6 +157,7 @@ const game = new Phaser.Game(config);
 function preload() {
     this.load.image('car', 'assets/car.png');
     this.load.image('track', 'assets/track.png');
+    this.load.image('train', 'assets/train.png');
     this.load.json('routes', 'routes.json');
 }
 
@@ -204,9 +285,66 @@ function create() {
     const trackSource = this.textures.get('track').getSourceImage();
     const trackHeight = (trackSource && trackSource.height) ? trackSource.height : 750;
     const trackX = southArmLeft - laneWidth * 1.2;
-    for (let y = 0; y < 1600; y += trackHeight) {
+    const worldHeight = this.scale.height || 1600;
+    for (let y = 0; y < worldHeight; y += trackHeight) {
         this.add.image(trackX, y, 'track').setOrigin(0.5, 0);
     }
+
+    const trackSegmentCount = Math.ceil(worldHeight / trackHeight);
+    const lastTrackTop = (trackSegmentCount - 1) * trackHeight;
+    const lastTrackBottom = lastTrackTop + trackHeight;
+    const trainOffset = 20;
+    const trainY = Math.min(worldHeight - 40, lastTrackBottom + trainOffset);
+    this.trainMinY = 80;
+    this.trainMaxY = worldHeight - 80;
+    this.trainTrackX = trackX;
+    this.trainSpeed = 200;
+    this.trainApproachTimers = new Map();
+    this.lastTrainApproachById = new Map();
+    this.crossingGateState = 'open';
+    this.trainSpawnCooldownMs = 10000;
+    this.lastTrainSpawnAt = 0;
+    this.gateAutoOpenTimer = null;
+
+    const crossingCenterY = horizontalRoadTop + horizontalRoadHeight / 2;
+    const lineOffsetX = laneWidth * 0.9;
+    const lineWidth = 6;
+    const lineHeight = horizontalRoadHeight;
+    const leftLine = this.add.rectangle(trackX - lineOffsetX, crossingCenterY, lineWidth, lineHeight, 0x2ecc71, 1);
+    const rightLine = this.add.rectangle(trackX + lineOffsetX, crossingCenterY, lineWidth, lineHeight, 0x2ecc71, 1);
+    this.crossingLines = [leftLine, rightLine];
+
+    const trainIntervalMs = Math.max(1, 5) * 60 * 1000;
+    this.time.addEvent({
+        delay: trainIntervalMs,
+        callback: () => {
+            if (Math.random() > 0.2) {
+                return;
+            }
+            const expectedArrival = new Date(Date.now() + 30 * 1000).toISOString();
+            const payload = {
+                messages: [
+                    {
+                        type: 'trainApproach',
+                        message: {
+                            id: 'train-1',
+                            expectedArrival
+                        }
+                    }
+                ],
+                timestamp: new Date().toISOString()
+            };
+            if (AllowPOST) {
+                fetch(backendUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                }).catch(error => console.warn('Fout bij trainApproach POST:', error));
+            }
+            console.log('TrainApproach gepland:', payload);
+        },
+        loop: true
+    });
 
     const routesData = this.cache.json.get('routes') || {};
     this.routes = Array.isArray(routesData.routes) ? routesData.routes : [];
@@ -332,18 +470,7 @@ function create() {
 
     const stopZone5Visual = this.add.rectangle(southArmLeft + laneWidth * 2.5, southStopZoneY, 80, 48, 0xe74c3c, 0.75);
     stopZoneVisuals.set('4.1', stopZone5Visual);
-
-    // // Destroyzone: Detectie voor het vernietigen van auto's
-    // this.DestroyZone = this.add.zone(1600, 680, 48, 80);
-    // this.physics.world.enable(this.DestroyZone);
-    // this.DestroyZone.body.setAllowGravity(false);
-    // this.DestroyZone.body.moves = false;
-
-    // this.lightText = this.add.text(20, 20, 'Licht: rood', {
-    //     fontSize: '24px',
-    //     color: '#ffffff'
-    // });
-
+    
     syncTrafficLightStates(this);
 
     this.time.addEvent({
@@ -354,6 +481,31 @@ function create() {
 }
 
 function update(time, delta) {
+    if (this.train) {
+        const despawnMargin = 40;
+        const reachedBottom = this.train.y > this.trainMaxY + despawnMargin;
+        const reachedTop = this.train.y < this.trainMinY - despawnMargin;
+        if (reachedBottom || reachedTop) {
+            this.train.destroy();
+            this.train = null;
+            if (this.crossingGateState !== 'open') {
+                if (this.gateAutoOpenTimer) {
+                    this.gateAutoOpenTimer.remove(false);
+                }
+                this.gateAutoOpenTimer = this.time.delayedCall(2000, () => {
+                    setCrossingLinesState(this, 'open');
+                });
+            }
+        }
+    }
+
+    if (this.crossingGateState === 'open' && Array.isArray(this.crossingLines)) {
+        const trainNearCrossing = this.train
+            ? Math.abs(this.train.y - this.crossingLines[0].y) < 120
+            : false;
+        const lineColor = trainNearCrossing ? 0xe74c3c : 0x2ecc71;
+        this.crossingLines.forEach(line => line.setFillStyle(lineColor, 1));
+    }
     cars.forEach(car => {
         if (!Array.isArray(car.routePoints) || car.routePoints.length < 2) {
             car.destroy();

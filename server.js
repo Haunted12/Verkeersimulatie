@@ -17,23 +17,47 @@ const mime = {
 };
 
 let trafficLightStates = {};
+let crossingGateStates = {};
+let trainApproachStates = {};
 
-function updateTrafficLightStates(payload) {
+function updateSystemState(payload) {
   if (!payload || !Array.isArray(payload.messages)) {
     return;
   }
 
   payload.messages.forEach((entry) => {
-    if (!entry || entry.type !== 'trafficLightState' || !entry.message) {
+    if (!entry || !entry.type || !entry.message) {
       return;
     }
 
-    const { id, state } = entry.message;
-    if (!id || typeof state !== 'string') {
+    if (entry.type === 'trafficLightState') {
+      const { id, state } = entry.message;
+      if (!id || typeof state !== 'string') {
+        return;
+      }
+
+      trafficLightStates[id] = state.toLowerCase();
       return;
     }
 
-    trafficLightStates[id] = state.toLowerCase();
+    if (entry.type === 'crossingGate') {
+      const { id, state } = entry.message;
+      if (!id || typeof state !== 'string') {
+        return;
+      }
+
+      crossingGateStates[id] = state.toLowerCase();
+      return;
+    }
+
+    if (entry.type === 'trainApproach') {
+      const { id, expectedArrival } = entry.message;
+      if (!id || typeof expectedArrival !== 'string') {
+        return;
+      }
+
+      trainApproachStates[id] = { id, expectedArrival };
+    }
   });
 }
 
@@ -53,7 +77,11 @@ const server = http.createServer((req, res) => {
 
   if (req.method === 'GET' && pathname === '/data') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ trafficLightStates }));
+    res.end(JSON.stringify({
+      trafficLightStates,
+      crossingGateStates,
+      trainApproachStates
+    }));
     return;
   }
 
@@ -67,7 +95,7 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       try {
         const received = JSON.parse(body);
-        updateTrafficLightStates(received);
+        updateSystemState(received);
         console.log('Received:', received);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ status: 'ok' }));
