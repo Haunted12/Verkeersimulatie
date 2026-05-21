@@ -58,8 +58,12 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'POST' && (pathname === '/data' || pathname === '/post')) {
+    console.log('POST', pathname, 'content-type:', req.headers['content-type'] || 'unknown');
     let body = '';
     req.on('data', chunk => (body += chunk.toString()));
+    req.on('error', (err) => {
+      console.warn('Request stream error:', err);
+    });
     req.on('end', () => {
       try {
         const received = JSON.parse(body);
@@ -68,6 +72,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ status: 'ok' }));
       } catch (e) {
+        console.warn('Invalid JSON body:', body.slice(0, 500), e);
         res.writeHead(400);
         res.end('Invalid JSON');
       }
