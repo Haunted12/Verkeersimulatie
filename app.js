@@ -1,9 +1,13 @@
+const ip = "192.168.178.117";
+let port = 8000;
+
+const link = "http://"+ip+":"+port.toString() 
 const backendGetUrl = (typeof window !== 'undefined')
     ? '/data'
     : 'http://0.0.0.0:5501/data';
 const backendPostUrls = (typeof window !== 'undefined')
-    ? ['http://172.16.48.183:8000/post', '/post']
-    : ['http://172.16.48.183:8000/post'];
+    ? [link+"/post", '/post']
+    : [link+"/post"];
 let AllowPOST = true;
 const enableExplosions = true;
 
@@ -366,7 +370,10 @@ function create() {
                 });
                 return;
             }
-            const expectedArrival = new Date(Date.now() + 60 * 1000).toISOString();
+            const now = new Date();
+            const localOffset = now.getTimezoneOffset() * 60000; 
+            const localISOTime = new Date(now.getTime() - localOffset).toISOString().slice(0, -1);
+            const expectedArrival = localISOTime
             const payload = {
                 messages: [
                     {
