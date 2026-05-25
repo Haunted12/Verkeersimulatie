@@ -371,9 +371,8 @@ function create() {
                 return;
             }
             const now = new Date();
-            const localOffset = now.getTimezoneOffset() * 60000; 
-            const localISOTime = new Date(now.getTime() - localOffset).toISOString().slice(0, -1);
-            const expectedArrival = localISOTime
+            now.setSeconds(now.getSeconds() + 30);
+            const expectedArrival = now.toISOString();
             const payload = {
                 messages: [
                     {
