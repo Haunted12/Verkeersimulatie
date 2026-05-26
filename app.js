@@ -6,7 +6,7 @@ const backendGetUrl = (typeof window !== 'undefined')
     ? '/data'
     : 'http://0.0.0.0:5501/data';
 const backendPostUrls = [link + "/TrafficRequest"];
-let AllowPOST = true;
+let AllowPOST = false;
 const enableExplosions = false;
 
 function postToBackends(payload) {
@@ -228,6 +228,8 @@ function create() {
 
     const southArmWidth = laneWidth * 3; // 3 rijstroken vanuit het zuiden
     const southArmLeft = 800 - southArmWidth / 2;
+    const southOffset = 120; // ruimte voor fietspad tussen hoofdweg en zuidarm
+    const southArmTop = horizontalRoadBottom + southOffset;
     g.fillRect(southArmLeft, horizontalRoadBottom, southArmWidth, 1600 - horizontalRoadBottom);
 
     const drawDashedLine = (x1, y1, x2, y2, dashLength, gapLength) => {
@@ -253,6 +255,25 @@ function create() {
             g.strokePath();
         }
     };
+
+    const bikePathHeight = 32;
+    const bikePathTopY = horizontalRoadTop - bikePathHeight;
+    const bikePathBottomY = horizontalRoadBottom;
+    const bikePathColor = 0xc0392b;
+    const bikePathCrossingColor = 0xe57373;
+
+    // Fietspaden west->oost boven en onder de hoofdweg.
+    g.fillStyle(bikePathColor, 0.95);
+    g.fillRect(0, bikePathTopY, 1600, bikePathHeight);
+    g.fillRect(0, bikePathBottomY, 1600, bikePathHeight);
+
+    // Lichtere/doorzichtige kruising op het grijze wegdek van de zuidarm.
+    g.fillStyle(bikePathCrossingColor, 0.45);
+    g.fillRect(southArmLeft, bikePathBottomY, southArmWidth, bikePathHeight);
+
+    g.lineStyle(3, 0xffffff, 0.9);
+    drawDashedLine(southArmLeft, bikePathBottomY + 2, southArmLeft + southArmWidth, bikePathBottomY + 2, 16, 10);
+    drawDashedLine(southArmLeft, bikePathBottomY + bikePathHeight - 2, southArmLeft + southArmWidth, bikePathBottomY + bikePathHeight - 2, 16, 10);
 
     const westStopLineX = 450;
     const eastStopLineX = 1000;
@@ -311,14 +332,14 @@ function create() {
 
     // Rijstrookscheidingen op de zuidarm
     g.beginPath();
-    g.moveTo(southArmLeft + laneWidth, horizontalRoadBottom);
+    g.moveTo(southArmLeft + laneWidth, southArmTop);
     g.lineTo(southArmLeft + laneWidth, 1600);
     g.strokePath();
 
     const southSolidLength = laneWidth * 1.5;
-    const southSolidEnd = horizontalRoadBottom + southSolidLength;
+    const southSolidEnd = southArmTop + southSolidLength;
     g.beginPath();
-    g.moveTo(southArmLeft + laneWidth * 2, horizontalRoadBottom);
+    g.moveTo(southArmLeft + laneWidth * 2, southArmTop);
     g.lineTo(southArmLeft + laneWidth * 2, southSolidEnd);
     g.strokePath();
     drawDashedLine(southArmLeft + laneWidth * 2, southSolidEnd, southArmLeft + laneWidth * 2, 1600, 30, 18);
@@ -326,8 +347,8 @@ function create() {
     // Stopstreep op de zuidarm
     g.lineStyle(6, 0xffffff, 1);
     g.beginPath();
-    g.moveTo(southArmLeft, horizontalRoadBottom - 2);
-    g.lineTo(southArmLeft + southArmWidth, horizontalRoadBottom - 2);
+    g.moveTo(southArmLeft, southArmTop - 2);
+    g.lineTo(southArmLeft + southArmWidth, southArmTop - 2);
     g.strokePath();
 
     const trackSource = this.textures.get('track').getSourceImage();
@@ -523,7 +544,7 @@ function create() {
     const stopZone3Visual = this.add.rectangle(eastStopLineX, horizontalRoadTop + laneWidth * 1.5, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('3.1', stopZone3Visual);
 
-    const southStopZoneY = horizontalRoadBottom + laneWidth / 2;
+    const southStopZoneY = southArmTop + laneWidth / 2;
     const stopZone4 = this.add.zone(southArmLeft + laneWidth * 1.5, southStopZoneY, 80, 48);
     stopZone4.name = '6.1';
     stopZone4.axis = 'y';
