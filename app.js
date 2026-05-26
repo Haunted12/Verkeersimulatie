@@ -11,10 +11,12 @@ const enableExplosions = false;
 
 function postToBackends(payload) {
     if (!AllowPOST) {
+        console.log('[POST] Uitgeschakeld, payload niet verstuurd:', payload);
         return;
     }
 
     backendPostUrls.forEach(url => {
+        console.log('[POST] Versturen naar', url, 'payload:', payload);
         fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -278,6 +280,17 @@ function create() {
     drawDashedLine(southArmLeft, bikePathBottomY + 2, southArmLeft + southArmWidth, bikePathBottomY + 2, 16, 10);
     drawDashedLine(southArmLeft, bikePathBottomY + bikePathHeight - 2, southArmLeft + southArmWidth, bikePathBottomY + bikePathHeight - 2, 16, 10);
 
+    const verticalBikePathWidth = bikePathHeight;
+    const verticalBikePathTop = bikePathBottomY;
+    const verticalBikePathHeight = 1600 - verticalBikePathTop;
+    const leftVerticalBikePathX = southArmLeft - verticalBikePathWidth;
+    const rightVerticalBikePathX = southArmLeft + southArmWidth;
+
+    // Verticale fietspaden langs beide kanten van de zuidarm.
+    g.fillStyle(bikePathColor, 0.95);
+    g.fillRect(leftVerticalBikePathX, verticalBikePathTop, verticalBikePathWidth, verticalBikePathHeight);
+    g.fillRect(rightVerticalBikePathX, verticalBikePathTop, verticalBikePathWidth, verticalBikePathHeight);
+
     const westStopLineX = 450;
     const eastStopLineX = 1000;
 
@@ -456,6 +469,9 @@ function create() {
         if (!vehicleA || !vehicleB || vehicleA === vehicleB) {
             return false;
         }
+        if (vehicleA.ignoreVehicleCollisions || vehicleB.ignoreVehicleCollisions) {
+            return false;
+        }
         return !vehicleA.hasCollided && !vehicleB.hasCollided;
     };
 
@@ -471,6 +487,50 @@ function create() {
     const routeStopZoneAxes = new Map([
         ['east-to-south', 'x']
     ]);
+    const spawnDefaultsByType = {
+        car: {
+            minGapMs: 3000,
+            spawnRadius: 120,
+            maxActive: 10
+        },
+        bike: {
+            minGapMs: 2000,
+            spawnRadius: 80,
+            maxActive: 14
+        }
+    };
+    this.lastSpawnByKey = new Map();
+
+    const canSpawnVehicleForRoute = (route, vehicleType, spawnConfig) => {
+        if (!route || !Array.isArray(route.points) || route.points.length < 1) {
+            return false;
+        }
+
+        const spawnType = vehicleType === 'bike' ? 'bike' : 'car';
+        const defaults = spawnDefaultsByType[spawnType];
+        const minGapMs = Number(spawnConfig && spawnConfig.minGapMs) || defaults.minGapMs;
+        const spawnRadius = Number(spawnConfig && spawnConfig.spawnRadius) || defaults.spawnRadius;
+        const maxActive = Number(spawnConfig && spawnConfig.maxActive) || defaults.maxActive;
+        const spawnKey = `${route.id}:${spawnType}`;
+        const lastSpawnAt = this.lastSpawnByKey.get(spawnKey) || 0;
+        const now = Date.now();
+
+        if (now - lastSpawnAt < minGapMs) {
+            return false;
+        }
+
+        const activeList = spawnType === 'bike' ? bikes : cars;
+        const activeOnRoute = activeList.filter(vehicle => vehicle.routeId === route.id).length;
+        if (activeOnRoute >= maxActive) {
+            return false;
+        }
+
+        const spawnPoint = route.points[0];
+        const tooClose = activeList.some(vehicle =>
+            Phaser.Math.Distance.Between(vehicle.x, vehicle.y, spawnPoint.x, spawnPoint.y) < spawnRadius
+        );
+        return !tooClose;
+    };
 
     const spawnVehicleForRoute = (route, vehicleType) => {
         if (!route || !Array.isArray(route.points) || route.points.length < 2) {
@@ -497,6 +557,8 @@ function create() {
         vehicle.routeIndex = 1;
         vehicle.routeSpeed = (Number(route.speed) || 100) * speedMultiplier;
         vehicle.vehicleType = spawnType;
+        const spawnKey = `${route.id}:${spawnType}`;
+        this.lastSpawnByKey.set(spawnKey, Date.now());
         if (spawnType === 'bike') {
             bikesGroup.add(vehicle);
             bikes.push(vehicle);
@@ -526,7 +588,11 @@ function create() {
             const spawnRate = rawInterval; // in miliseconden
             this.time.addEvent({
                 delay: spawnRate,
-                callback: () => spawnVehicleForRoute(route, spawnType),
+                callback: () => {
+                    if (canSpawnVehicleForRoute(route, spawnType, spawnConfig)) {
+                        spawnVehicleForRoute(route, spawnType);
+                    }
+                },
                 loop: true
             });
         });
@@ -573,6 +639,19 @@ function create() {
 
     const stopZone2Visual = this.add.rectangle(eastStopLineX, horizontalRoadTop + laneWidth / 2, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('2.1', stopZone2Visual);
+
+    const bikeTopStopZoneY = bikePathTopY + bikePathHeight / 2;
+    const stopZoneBikeTop = this.add.zone(eastStopLineX, bikeTopStopZoneY, 48, bikePathHeight);
+    stopZoneBikeTop.name = '32.1';
+    stopZoneBikeTop.axis = 'x';
+    this.physics.world.enable(stopZoneBikeTop);
+    stopZoneBikeTop.body.setAllowGravity(false);
+    stopZoneBikeTop.body.moves = false;
+    this.stopZones.push(stopZoneBikeTop);
+    knownTrafficZones.add('32.1');
+
+    const stopZoneBikeTopVisual = this.add.rectangle(eastStopLineX, bikeTopStopZoneY, 48, bikePathHeight, 0xe74c3c, 0.75);
+    stopZoneVisuals.set('32.1', stopZoneBikeTopVisual);
 
     const stopZone3 = this.add.zone(eastStopLineX, horizontalRoadTop + laneWidth * 1.5, 48, 80);
     stopZone3.name = '3.1';
@@ -739,6 +818,7 @@ function update(time, delta) {
                 : vehicleFrontAxisZone < zoneFarAxis - 4;
             if (passed) {
                 vehicle.passedZones.add(zone.name);
+                vehicle.ignoreVehicleCollisions = true;
                 if (vehicle.stoppedAtZone === zone.name) {
                     vehicle.stoppedAtZone = null;
                 }
