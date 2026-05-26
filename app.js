@@ -1,14 +1,14 @@
-const ip = "172.16.48.236";
-let port = 8000;
+const ip = "172.16.48.240";
+let port = 8266;
 
 const link = "http://"+ip+":"+port.toString() 
 const backendGetUrl = (typeof window !== 'undefined')
     ? '/data'
     : 'http://0.0.0.0:5501/data';
 // Verander tweede '/' naar backend doel
-const backendPostUrls = [link + "/post", '/post'];
+const backendPostUrls = [link + "/TrafficRequest", '/post'];
 let AllowPOST = true;
-const enableExplosions = false;
+const enableExplosions = true;
 
 function postToBackends(payload) {
     if (!AllowPOST) {
@@ -60,6 +60,15 @@ let bikesGroup;
 let trafficLightStates = new Map();
 let stopZoneVisuals = new Map();
 let knownTrafficZones = new Set();
+let deathCount = 0;
+let deathCountText;
+
+function incrementDeathCount(scene, amount = 1) {
+    deathCount += amount;
+    if (deathCountText) {
+        deathCountText.setText(`Deaths: ${deathCount}`);
+    }
+}
 
 function setCrossingLinesState(scene, state) {
     if (!Array.isArray(scene.crossingLines)) {
@@ -408,6 +417,15 @@ function create() {
     const rightLine = this.add.rectangle(trackX + lineOffsetX, crossingCenterY, lineWidth, lineHeight, 0x2ecc71, 1);
     this.crossingLines = [leftLine, rightLine];
 
+    deathCount = 0;
+    deathCountText = this.add.text(800, crossingCenterY - 80, `Deaths: ${deathCount}`, {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: '24px',
+        color: '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 3
+    }).setOrigin(0.5, 0.5);
+
     const trainIntervalMs = Math.max(1, 1) * 60 * 1000;
     this.time.addEvent({
         delay: trainIntervalMs,
@@ -466,6 +484,7 @@ function create() {
         vehicleA.setVelocity(0, 0);
         vehicleB.setVelocity(0, 0);
         spawnExplosion(this, (vehicleA.x + vehicleB.x) / 2, (vehicleA.y + vehicleB.y) / 2);
+        incrementDeathCount(this, 1);
     };
 
     const canProcessVehicleCollision = (vehicleA, vehicleB) => {
@@ -721,6 +740,7 @@ function create() {
 function update(time, delta) {
     if (this.train) {
         if (this.train.body) {
+            // Keep the train moving even after impacts.
             this.train.setVelocityY(this.trainSpeed * this.trainDirection);
         }
         this.physics.overlap(carsGroup, this.train, (car, train) => {
@@ -733,6 +753,7 @@ function update(time, delta) {
             car.hasCollided = true;
             car.setVelocity(0, 0);
             spawnExplosion(this, (car.x + train.x) / 2, (car.y + train.y) / 2);
+            incrementDeathCount(this, 1);
         });
         this.physics.overlap(bikesGroup, this.train, (bike, train) => {
             if (!bike || !train) {
@@ -744,6 +765,7 @@ function update(time, delta) {
             bike.hasCollided = true;
             bike.setVelocity(0, 0);
             spawnExplosion(this, (bike.x + train.x) / 2, (bike.y + train.y) / 2);
+            incrementDeathCount(this, 1);
         });
     }
     if (this.train) {
