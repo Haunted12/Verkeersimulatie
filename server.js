@@ -22,17 +22,20 @@ let trainApproachStates = {};
 
 function updateSystemState(payload) {
   if (!payload || !Array.isArray(payload.messages)) {
+    console.warn('Payload mist messages array:', payload);
     return;
   }
 
   payload.messages.forEach((entry) => {
     if (!entry || !entry.type || !entry.message) {
+      console.warn('Ongeldig message item:', entry);
       return;
     }
 
     if (entry.type === 'trafficLightState') {
       const { id, state } = entry.message;
       if (!id || typeof state !== 'string') {
+        console.warn('Ongeldige trafficLightState:', entry);
         return;
       }
 
@@ -43,6 +46,7 @@ function updateSystemState(payload) {
     if (entry.type === 'crossingGate') {
       const { id, state } = entry.message;
       if (!id || typeof state !== 'string') {
+        console.warn('Ongeldige crossingGate:', entry);
         return;
       }
 
@@ -53,11 +57,15 @@ function updateSystemState(payload) {
     if (entry.type === 'trainApproach') {
       const { id, expectedArrival } = entry.message;
       if (!id || typeof expectedArrival !== 'string') {
+        console.warn('Ongeldige trainApproach:', entry);
         return;
       }
 
       trainApproachStates[id] = { id, expectedArrival };
+      return;
     }
+
+    console.warn('Onbekend message type:', entry.type, entry);
   });
 }
 

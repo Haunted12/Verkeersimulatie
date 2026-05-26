@@ -1,15 +1,15 @@
-const ip = "192.168.178.117";
-let port = 8000;
+const ip = "172.16.48.224";
+let port = 5280;
 
 const link = "http://"+ip+":"+port.toString() 
 const backendGetUrl = (typeof window !== 'undefined')
     ? '/data'
     : 'http://0.0.0.0:5501/data';
 const backendPostUrls = (typeof window !== 'undefined')
-    ? [link+"/post", '/post']
-    : [link+"/post"];
+    ? [link + "/post", '/post', link + "/Recieve", '/Recieve']
+    : [link + "/post", link + "/Recieve"];
 let AllowPOST = true;
-const enableExplosions = true;
+const enableExplosions = false;
 
 function postToBackends(payload) {
     if (!AllowPOST) {
@@ -56,6 +56,7 @@ let cars = [];
 let carsGroup;
 let trafficLightStates = new Map();
 let stopZoneVisuals = new Map();
+let knownTrafficZones = new Set();
 
 function setCrossingLinesState(scene, state) {
     if (!Array.isArray(scene.crossingLines)) {
@@ -143,6 +144,10 @@ function getTrafficLightState(zoneId) {
 
 function applyTrafficLightState(zoneId, state, scene) {
     const normalizedState = state === 'green' ? 'green' : 'red';
+
+    if (knownTrafficZones.size > 0 && !knownTrafficZones.has(zoneId)) {
+        console.warn('[STOPLICHT] Onbekende zone-id ontvangen:', zoneId, state);
+    }
 
     const previousState = getTrafficLightState(zoneId);
     trafficLightStates.set(zoneId, normalizedState);
@@ -491,6 +496,7 @@ function create() {
     stopZone1.body.setAllowGravity(false);
     stopZone1.body.moves = false;
     this.stopZones.push(stopZone1);
+    knownTrafficZones.add('8.1');
 
     const stopZone1Visual = this.add.rectangle(westStopLineX, 680, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('8.1', stopZone1Visual);
@@ -502,6 +508,7 @@ function create() {
     stopZone2.body.setAllowGravity(false);
     stopZone2.body.moves = false;
     this.stopZones.push(stopZone2);
+    knownTrafficZones.add('2.1');
 
     const stopZone2Visual = this.add.rectangle(eastStopLineX, horizontalRoadTop + laneWidth / 2, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('2.1', stopZone2Visual);
@@ -513,6 +520,7 @@ function create() {
     stopZone3.body.setAllowGravity(false);
     stopZone3.body.moves = false;
     this.stopZones.push(stopZone3);
+    knownTrafficZones.add('3.1');
 
     const stopZone3Visual = this.add.rectangle(eastStopLineX, horizontalRoadTop + laneWidth * 1.5, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('3.1', stopZone3Visual);
@@ -525,6 +533,7 @@ function create() {
     stopZone4.body.setAllowGravity(false);
     stopZone4.body.moves = false;
     this.stopZones.push(stopZone4);
+    knownTrafficZones.add('6.1');
 
     const stopZone4Visual = this.add.rectangle(southArmLeft + laneWidth * 1.5, southStopZoneY, 80, 48, 0xe74c3c, 0.75);
     stopZoneVisuals.set('6.1', stopZone4Visual);
@@ -536,6 +545,7 @@ function create() {
     stopZone5.body.setAllowGravity(false);
     stopZone5.body.moves = false;
     this.stopZones.push(stopZone5);
+    knownTrafficZones.add('4.1');
 
     const stopZone5Visual = this.add.rectangle(southArmLeft + laneWidth * 2.5, southStopZoneY, 80, 48, 0xe74c3c, 0.75);
     stopZoneVisuals.set('4.1', stopZone5Visual);
