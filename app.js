@@ -5,7 +5,8 @@ const link = "http://"+ip+":"+port.toString()
 const backendGetUrl = (typeof window !== 'undefined')
     ? '/data'
     : 'http://0.0.0.0:5501/data';
-const backendPostUrls = [link + "/post"];
+// Verander tweede '/' naar backend doel
+const backendPostUrls = [link + "/post", '/post'];
 let AllowPOST = true;
 const enableExplosions = false;
 

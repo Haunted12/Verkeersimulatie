@@ -62,7 +62,6 @@ function updateSystemState(payload) {
       }
 
       trainApproachStates[id] = { id, expectedArrival };
-      return;
     }
 
     console.warn('Onbekend message type:', entry.type, entry);
