@@ -1,11 +1,11 @@
-const ip = "172.16.48.240";
-let port = 8266;
+const ip = "172.16.48.236";
+let port = 8000;
 
 const link = "http://"+ip+":"+port.toString() 
 const backendGetUrl = (typeof window !== 'undefined')
     ? '/data'
     : 'http://0.0.0.0:5501/data';
-const backendPostUrls = [link + "/TrafficRequest"];
+const backendPostUrls = [link + "/post"];
 let AllowPOST = true;
 const enableExplosions = false;
 
@@ -304,6 +304,13 @@ function create() {
     g.lineTo(westStopLineX, horizontalRoadBottom);
     g.strokePath();
 
+    // Stopstreep fietspad onder (bij stopzone 24.1)
+    g.lineStyle(4, 0xffffff, 1);
+    g.beginPath();
+    g.moveTo(westStopLineX, bikePathBottomY);
+    g.lineTo(westStopLineX, bikePathBottomY + bikePathHeight);
+    g.strokePath();
+
     // Middenstreep tussen rijrichtingen op de hoofdweg
     const centerLineY = horizontalRoadTop + laneWidth * 2;
     g.lineStyle(4, 0xffffff, 1);
@@ -458,7 +465,11 @@ function create() {
     const routeStopZones = new Map([
         ['east-to-south', ['3.1']],
         ['south-to-west-top', ['6.1']],
-        ['south-to-east', ['4.1']]
+        ['south-to-east', ['4.1']],
+        ['bike-west-to-east-bottom', ['24.1']]
+    ]);
+    const routeStopZoneAxes = new Map([
+        ['east-to-south', 'x']
     ]);
 
     const spawnVehicleForRoute = (route, vehicleType) => {
@@ -480,6 +491,7 @@ function create() {
         vehicle.hasCollided = false;
         const allowedZones = routeStopZones.get(route.id);
         vehicle.allowedZones = allowedZones ? new Set(allowedZones) : null;
+        vehicle.allowedZoneAxis = routeStopZoneAxes.get(route.id) || null;
         vehicle.routeId = route.id;
         vehicle.routePoints = route.points;
         vehicle.routeIndex = 1;
@@ -536,6 +548,19 @@ function create() {
 
     const stopZone1Visual = this.add.rectangle(westStopLineX, 680, 48, 80, 0xe74c3c, 0.75);
     stopZoneVisuals.set('8.1', stopZone1Visual);
+
+    const bikeStopZoneY = bikePathBottomY + bikePathHeight / 2;
+    const stopZoneBikeBottom = this.add.zone(westStopLineX, bikeStopZoneY, 48, bikePathHeight);
+    stopZoneBikeBottom.name = '24.1';
+    stopZoneBikeBottom.axis = 'x';
+    this.physics.world.enable(stopZoneBikeBottom);
+    stopZoneBikeBottom.body.setAllowGravity(false);
+    stopZoneBikeBottom.body.moves = false;
+    this.stopZones.push(stopZoneBikeBottom);
+    knownTrafficZones.add('24.1');
+
+    const stopZoneBikeBottomVisual = this.add.rectangle(westStopLineX, bikeStopZoneY, 48, bikePathHeight, 0xe74c3c, 0.75);
+    stopZoneVisuals.set('24.1', stopZoneBikeBottomVisual);
 
     const stopZone2 = this.add.zone(eastStopLineX, horizontalRoadTop + laneWidth / 2, 48, 80);
     stopZone2.name = '2.1';
@@ -754,6 +779,9 @@ function update(time, delta) {
                 return false;
             }
             if (vehicle.allowedZones && !vehicle.allowedZones.has(zone.name)) {
+                return false;
+            }
+            if (vehicle.allowedZoneAxis && zone.axis && zone.axis !== vehicle.allowedZoneAxis && vehicle.stoppedAtZone !== zone.name) {
                 return false;
             }
             const zoneAxis = getZoneAxis(zone);

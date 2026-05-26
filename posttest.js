@@ -1,4 +1,4 @@
-fetch("http://172.16.48.183:8000/post", {
+fetch("http://172.16.48.223:5501/post", {
   method: "POST",
   headers: {
     "Content-Type": "application/json"
@@ -8,7 +8,7 @@ fetch("http://172.16.48.183:8000/post", {
         {
             "type": "trafficLightState",
             "message": {
-                "id": "4.1",
+                "id": "3.1",
                 "state": "green"
             }
         }
