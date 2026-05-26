@@ -130,6 +130,8 @@ function spawnTrain(scene, direction) {
     const train = scene.physics.add.sprite(scene.trainTrackX, startY, 'train');
     train.setScale(0.1);
     train.hasCollided = false;
+    train.body.setAllowGravity(false);
+    train.body.setImmovable(true);
     train.setVelocityY(scene.trainSpeed * direction);
     train.setCollideWorldBounds(false);
     scene.train = train;
@@ -718,6 +720,9 @@ function create() {
 
 function update(time, delta) {
     if (this.train) {
+        if (this.train.body) {
+            this.train.setVelocityY(this.trainSpeed * this.trainDirection);
+        }
         this.physics.overlap(carsGroup, this.train, (car, train) => {
             if (!car || !train) {
                 return;
