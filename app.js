@@ -6,7 +6,7 @@ const backendGetUrl = (typeof window !== 'undefined')
     ? '/data'
     : 'http://0.0.0.0:5501/data';
 const backendPostUrls = [link + "/TrafficRequest"];
-let AllowPOST = false;
+let AllowPOST = true;
 const enableExplosions = false;
 
 function postToBackends(payload) {
@@ -52,6 +52,8 @@ const config = {
 
 let cars = [];
 let carsGroup;
+let bikes = [];
+let bikesGroup;
 let trafficLightStates = new Map();
 let stopZoneVisuals = new Map();
 let knownTrafficZones = new Set();
@@ -203,6 +205,7 @@ const game = new Phaser.Game(config);
 
 function preload() {
     this.load.image('car', 'assets/car.png');
+    this.load.image('bike', 'assets/fiets.png');
     this.load.image('track', 'assets/track.png');
     this.load.image('train', 'assets/train.png');
     this.load.image('explosion', 'assets/explosion.png');
@@ -426,29 +429,31 @@ function create() {
             .filter(Boolean);
 
     carsGroup = this.physics.add.group();
+    bikesGroup = this.physics.add.group();
 
-    const handleCarCollision = (carA, carB) => {
-        if (!carA || !carB || carA === carB) {
+    const handleVehicleCollision = (vehicleA, vehicleB) => {
+        if (!vehicleA || !vehicleB || vehicleA === vehicleB) {
             return;
         }
-        if (carA.hasCollided || carB.hasCollided) {
+        if (vehicleA.hasCollided || vehicleB.hasCollided) {
             return;
         }
-        carA.hasCollided = true;
-        carB.hasCollided = true;
-        carA.setVelocity(0, 0);
-        carB.setVelocity(0, 0);
-        spawnExplosion(this, (carA.x + carB.x) / 2, (carA.y + carB.y) / 2);
+        vehicleA.hasCollided = true;
+        vehicleB.hasCollided = true;
+        vehicleA.setVelocity(0, 0);
+        vehicleB.setVelocity(0, 0);
+        spawnExplosion(this, (vehicleA.x + vehicleB.x) / 2, (vehicleA.y + vehicleB.y) / 2);
     };
 
-    const canProcessCarCollision = (carA, carB) => {
-        if (!carA || !carB || carA === carB) {
+    const canProcessVehicleCollision = (vehicleA, vehicleB) => {
+        if (!vehicleA || !vehicleB || vehicleA === vehicleB) {
             return false;
         }
-        return !carA.hasCollided && !carB.hasCollided;
+        return !vehicleA.hasCollided && !vehicleB.hasCollided;
     };
 
-    this.physics.add.collider(carsGroup, carsGroup, handleCarCollision, canProcessCarCollision, this);
+    this.physics.add.collider(carsGroup, carsGroup, handleVehicleCollision, canProcessVehicleCollision, this);
+    this.physics.add.collider(bikesGroup, bikesGroup, handleVehicleCollision, canProcessVehicleCollision, this);
 
     const routeStopZones = new Map([
         ['east-to-south', ['3.1']],
@@ -456,30 +461,40 @@ function create() {
         ['south-to-east', ['4.1']]
     ]);
 
-    const spawnCarForRoute = route => {
+    const spawnVehicleForRoute = (route, vehicleType) => {
         if (!route || !Array.isArray(route.points) || route.points.length < 2) {
             return;
         }
 
+        const spawnType = vehicleType === 'bike' ? 'bike' : 'car';
+        const spriteKey = spawnType === 'bike' ? 'bike' : 'car';
+        const scale = spawnType === 'bike' ? 0.05 : 0.3;
+        const speedMultiplier = spawnType === 'bike' ? 0.8 : 1;
         const startPoint = route.points[0];
-        const car = this.physics.add.sprite(startPoint.x, startPoint.y, 'car');
-        car.setScale(0.3);
-        car.setCollideWorldBounds(false);
-        car.sentZones = [];
-        car.stoppedAtZone = null;
-        car.passedZones = new Set();
-        car.hasCollided = false;
+        const vehicle = this.physics.add.sprite(startPoint.x, startPoint.y, spriteKey);
+        vehicle.setScale(scale);
+        vehicle.setCollideWorldBounds(false);
+        vehicle.sentZones = [];
+        vehicle.stoppedAtZone = null;
+        vehicle.passedZones = new Set();
+        vehicle.hasCollided = false;
         const allowedZones = routeStopZones.get(route.id);
-        car.allowedZones = allowedZones ? new Set(allowedZones) : null;
-        car.routeId = route.id;
-        car.routePoints = route.points;
-        car.routeIndex = 1;
-        car.routeSpeed = Number(route.speed) || 100;
-        carsGroup.add(car);
-        cars.push(car);
+        vehicle.allowedZones = allowedZones ? new Set(allowedZones) : null;
+        vehicle.routeId = route.id;
+        vehicle.routePoints = route.points;
+        vehicle.routeIndex = 1;
+        vehicle.routeSpeed = (Number(route.speed) || 100) * speedMultiplier;
+        vehicle.vehicleType = spawnType;
+        if (spawnType === 'bike') {
+            bikesGroup.add(vehicle);
+            bikes.push(vehicle);
+        } else {
+            carsGroup.add(vehicle);
+            cars.push(vehicle);
+        }
     };
 
-    // Spawn mechanisme: Spawnt elke x seconden een auto
+    // Spawn mechanisme: Spawnt elke x seconden een voertuig
     if (this.routes.length === 0 || spawnConfigs.length === 0) {
         console.warn('Geen routes gevonden in routes.json');
     } else {
@@ -490,6 +505,8 @@ function create() {
                 return;
             }
 
+            const spawnType = (spawnConfig && spawnConfig.type) || 'car';
+
             const rawInterval = Number(spawnConfig && spawnConfig.intervalMs);
             if (!Number.isFinite(rawInterval) || rawInterval <= 0) {
                 return;
@@ -497,7 +514,7 @@ function create() {
             const spawnRate = rawInterval; // in miliseconden
             this.time.addEvent({
                 delay: spawnRate,
-                callback: () => spawnCarForRoute(route),
+                callback: () => spawnVehicleForRoute(route, spawnType),
                 loop: true
             });
         });
@@ -592,6 +609,17 @@ function update(time, delta) {
             car.setVelocity(0, 0);
             spawnExplosion(this, (car.x + train.x) / 2, (car.y + train.y) / 2);
         });
+        this.physics.overlap(bikesGroup, this.train, (bike, train) => {
+            if (!bike || !train) {
+                return;
+            }
+            if (bike.hasCollided) {
+                return;
+            }
+            bike.hasCollided = true;
+            bike.setVelocity(0, 0);
+            spawnExplosion(this, (bike.x + train.x) / 2, (bike.y + train.y) / 2);
+        });
     }
     if (this.train) {
         const despawnMargin = 40;
@@ -602,41 +630,47 @@ function update(time, delta) {
             this.train = null;
         }
     }
-    cars.forEach(car => {
-        if (!Array.isArray(car.routePoints) || car.routePoints.length < 2) {
-            car.destroy();
-            cars = cars.filter(c => c !== car);
+    const updateVehicle = (vehicle, vehicles) => {
+        if (!Array.isArray(vehicle.routePoints) || vehicle.routePoints.length < 2) {
+            vehicle.destroy();
+            const nextVehicles = vehicles.filter(entry => entry !== vehicle);
+            vehicles.length = 0;
+            vehicles.push(...nextVehicles);
             return;
         }
 
-        const targetPoint = car.routePoints[car.routeIndex];
+        const targetPoint = vehicle.routePoints[vehicle.routeIndex];
         if (!targetPoint) {
-            car.destroy();
-            cars = cars.filter(c => c !== car);
+            vehicle.destroy();
+            const nextVehicles = vehicles.filter(entry => entry !== vehicle);
+            vehicles.length = 0;
+            vehicles.push(...nextVehicles);
             return;
         }
 
-        const targetDistance = Phaser.Math.Distance.Between(car.x, car.y, targetPoint.x, targetPoint.y);
+        const targetDistance = Phaser.Math.Distance.Between(vehicle.x, vehicle.y, targetPoint.x, targetPoint.y);
         if (targetDistance <= 6) {
-            car.routeIndex += 1;
-            if (car.routeIndex >= car.routePoints.length) {
-                car.destroy();
-                cars = cars.filter(c => c !== car);
+            vehicle.routeIndex += 1;
+            if (vehicle.routeIndex >= vehicle.routePoints.length) {
+                vehicle.destroy();
+                const nextVehicles = vehicles.filter(entry => entry !== vehicle);
+                vehicles.length = 0;
+                vehicles.push(...nextVehicles);
                 return;
             }
         }
 
-        const activeTarget = car.routePoints[car.routeIndex];
-        const previousTarget = car.routePoints[Math.max(0, car.routeIndex - 1)] || activeTarget;
+        const activeTarget = vehicle.routePoints[vehicle.routeIndex];
+        const previousTarget = vehicle.routePoints[Math.max(0, vehicle.routeIndex - 1)] || activeTarget;
         const segmentDx = activeTarget.x - previousTarget.x;
         const segmentDy = activeTarget.y - previousTarget.y;
         const segmentLenSq = segmentDx * segmentDx + segmentDy * segmentDy;
         let followX = activeTarget.x;
         let followY = activeTarget.y;
         if (segmentLenSq > 0.01) {
-            const toCarX = car.x - previousTarget.x;
-            const toCarY = car.y - previousTarget.y;
-            let t = (toCarX * segmentDx + toCarY * segmentDy) / segmentLenSq;
+            const toVehicleX = vehicle.x - previousTarget.x;
+            const toVehicleY = vehicle.y - previousTarget.y;
+            let t = (toVehicleX * segmentDx + toVehicleY * segmentDy) / segmentLenSq;
             t = Math.max(0, Math.min(1, t));
             const segmentLen = Math.sqrt(segmentLenSq);
             const lookahead = 24;
@@ -644,91 +678,90 @@ function update(time, delta) {
             followX = previousTarget.x + segmentDx * tLookahead;
             followY = previousTarget.y + segmentDy * tLookahead;
         }
-        const targetAngle = Phaser.Math.Angle.Between(car.x, car.y, followX, followY);
-        const desiredVelocityX = Math.cos(targetAngle) * car.routeSpeed;
-        const desiredVelocityY = Math.sin(targetAngle) * car.routeSpeed;
-        car.setRotation(targetAngle);
-        if (car.body && car.body.setSize) {
-            const baseWidth = car.displayWidth;
-            const baseHeight = car.displayHeight;
+        const targetAngle = Phaser.Math.Angle.Between(vehicle.x, vehicle.y, followX, followY);
+        const desiredVelocityX = Math.cos(targetAngle) * vehicle.routeSpeed;
+        const desiredVelocityY = Math.sin(targetAngle) * vehicle.routeSpeed;
+        vehicle.setRotation(targetAngle);
+        if (vehicle.body && vehicle.body.setSize) {
+            const baseWidth = vehicle.displayWidth;
+            const baseHeight = vehicle.displayHeight;
             const isVertical = Math.abs(desiredVelocityY) > Math.abs(desiredVelocityX);
-            car.body.setSize(isVertical ? baseHeight : baseWidth, isVertical ? baseWidth : baseHeight, true);
+            vehicle.body.setSize(isVertical ? baseHeight : baseWidth, isVertical ? baseWidth : baseHeight, true);
         }
-        const carBounds = car.getBounds();
+        const vehicleBounds = vehicle.getBounds();
         const movingRight = desiredVelocityX >= 0;
-        const carFrontX = movingRight ? carBounds.right : carBounds.left;
+        const vehicleFrontX = movingRight ? vehicleBounds.right : vehicleBounds.left;
         const movingDown = desiredVelocityY >= 0;
-        const carFrontY = movingDown ? carBounds.bottom : carBounds.top;
+        const vehicleFrontY = movingDown ? vehicleBounds.bottom : vehicleBounds.top;
 
-        if (!car.passedZones) {
-            car.passedZones = new Set();
+        if (!vehicle.passedZones) {
+            vehicle.passedZones = new Set();
         }
         const primaryAxisIsX = Math.abs(desiredVelocityX) >= Math.abs(desiredVelocityY);
         this.stopZones.forEach(zone => {
-            if (car.passedZones.has(zone.name)) {
+            if (vehicle.passedZones.has(zone.name)) {
                 return;
             }
             const zoneAxis = zone.axis === 'y' ? 'y' : 'x';
             const movingPositiveZone = zoneAxis === 'x' ? movingRight : movingDown;
-            const carFrontAxisZone = zoneAxis === 'x' ? carFrontX : carFrontY;
+            const vehicleFrontAxisZone = zoneAxis === 'x' ? vehicleFrontX : vehicleFrontY;
             const zoneBounds = zone.getBounds();
             const zoneFarAxis = zoneAxis === 'x'
                 ? (movingPositiveZone ? zoneBounds.right : zoneBounds.left)
                 : (movingPositiveZone ? zoneBounds.bottom : zoneBounds.top);
             const passed = movingPositiveZone
-                ? carFrontAxisZone > zoneFarAxis + 4
-                : carFrontAxisZone < zoneFarAxis - 4;
+                ? vehicleFrontAxisZone > zoneFarAxis + 4
+                : vehicleFrontAxisZone < zoneFarAxis - 4;
             if (passed) {
-                car.passedZones.add(zone.name);
-                if (car.stoppedAtZone === zone.name) {
-                    car.stoppedAtZone = null;
+                vehicle.passedZones.add(zone.name);
+                if (vehicle.stoppedAtZone === zone.name) {
+                    vehicle.stoppedAtZone = null;
                 }
             }
         });
 
         const laneWidth = this.laneWidth || 80;
         const movingPositive = primaryAxisIsX ? movingRight : movingDown;
-        const carFrontAxis = primaryAxisIsX ? carFrontX : carFrontY;
-        const carLaneAxis = primaryAxisIsX ? car.y : car.x;
+        const vehicleFrontAxis = primaryAxisIsX ? vehicleFrontX : vehicleFrontY;
         const getZoneAxis = zone => (zone.axis === 'y' ? 'y' : 'x');
         const getZoneDistance = zone => {
             const zoneAxis = getZoneAxis(zone);
             const movingPositiveZone = zoneAxis === 'x' ? movingRight : movingDown;
-            const carFrontAxisZone = zoneAxis === 'x' ? carFrontX : carFrontY;
+            const vehicleFrontAxisZone = zoneAxis === 'x' ? vehicleFrontX : vehicleFrontY;
             const zoneBounds = zone.getBounds();
             const zoneExtent = zoneAxis === 'x' ? zoneBounds.width : zoneBounds.height;
             const zoneFrontAxis = zoneAxis === 'x'
                 ? (movingPositiveZone ? zoneBounds.left : zoneBounds.right)
                 : (movingPositiveZone ? zoneBounds.top : zoneBounds.bottom);
             const distanceAhead = movingPositiveZone
-                ? zoneFrontAxis - carFrontAxisZone
-                : carFrontAxisZone - zoneFrontAxis;
+                ? zoneFrontAxis - vehicleFrontAxisZone
+                : vehicleFrontAxisZone - zoneFrontAxis;
             return {
                 distanceAhead,
                 zoneAxis,
                 movingPositiveZone,
-                carFrontAxisZone,
+                vehicleFrontAxisZone,
                 zoneBounds,
                 zoneExtent
             };
         };
 
         const stopZonesAhead = this.stopZones.filter(zone => {
-            if (car.passedZones && car.passedZones.has(zone.name)) {
+            if (vehicle.passedZones && vehicle.passedZones.has(zone.name)) {
                 return false;
             }
-            if (zone.axis && zone.axis !== (primaryAxisIsX ? 'x' : 'y') && car.stoppedAtZone !== zone.name) {
+            if (zone.axis && zone.axis !== (primaryAxisIsX ? 'x' : 'y') && vehicle.stoppedAtZone !== zone.name) {
                 return false;
             }
-            if (car.allowedZones && !car.allowedZones.has(zone.name)) {
+            if (vehicle.allowedZones && !vehicle.allowedZones.has(zone.name)) {
                 return false;
             }
             const zoneAxis = getZoneAxis(zone);
             const zoneLaneAxis = zoneAxis === 'x' ? zone.y : zone.x;
-            const carLaneAxisZone = zoneAxis === 'x' ? car.y : car.x;
-            const inSameLane = Math.abs(zoneLaneAxis - carLaneAxisZone) < laneWidth * 0.6;
+            const vehicleLaneAxis = zoneAxis === 'x' ? vehicle.y : vehicle.x;
+            const inSameLane = Math.abs(zoneLaneAxis - vehicleLaneAxis) < laneWidth * 0.6;
             const { distanceAhead, zoneExtent } = getZoneDistance(zone);
-            const isAhead = distanceAhead >= -zoneExtent || car.stoppedAtZone === zone.name;
+            const isAhead = distanceAhead >= -zoneExtent || vehicle.stoppedAtZone === zone.name;
             return inSameLane && isAhead;
         });
         const closestZone = stopZonesAhead.length > 0 ?
@@ -739,47 +772,47 @@ function update(time, delta) {
             })
             : null;
 
-        const carsAhead = cars.filter(c => {
+        const vehiclesAhead = vehicles.filter(other => {
+            if (other === vehicle) {
+                return false;
+            }
             const axisAhead = primaryAxisIsX
-                ? (movingPositive ? c.x > car.x : c.x < car.x)
-                : (movingPositive ? c.y > car.y : c.y < car.y);
+                ? (movingPositive ? other.x > vehicle.x : other.x < vehicle.x)
+                : (movingPositive ? other.y > vehicle.y : other.y < vehicle.y);
             const lateralDiff = primaryAxisIsX
-                ? Math.abs(c.y - car.y)
-                : Math.abs(c.x - car.x);
+                ? Math.abs(other.y - vehicle.y)
+                : Math.abs(other.x - vehicle.x);
             return axisAhead && lateralDiff < 50;
         });
-        const closestCarAhead = carsAhead.length > 0 ?
-            carsAhead.reduce((closest, c) => {
+        const closestVehicleAhead = vehiclesAhead.length > 0 ?
+            vehiclesAhead.reduce((closest, other) => {
                 if (primaryAxisIsX) {
-                    return (movingPositive ? c.x < closest.x : c.x > closest.x) ? c : closest;
+                    return (movingPositive ? other.x < closest.x : other.x > closest.x) ? other : closest;
                 }
-                return (movingPositive ? c.y < closest.y : c.y > closest.y) ? c : closest;
+                return (movingPositive ? other.y < closest.y : other.y > closest.y) ? other : closest;
             }) : null;
 
         const minDistance = 160;
         const redStopBuffer = 80;
-
         const zoneState = closestZone ? getTrafficLightState(closestZone.name) : 'red';
-
         const distanceToZone = closestZone ? getZoneDistance(closestZone).distanceAhead : null;
         const closestZoneExtent = closestZone ? getZoneDistance(closestZone).zoneExtent : null;
+        const vehicleLabel = vehicle.vehicleType === 'bike' ? 'Fiets' : 'Auto';
 
         const redLightStop = (() => {
             if (!closestZone || zoneState !== 'red') return false;
             const distToZone = distanceToZone;
-            const carIsAtStopZone = distToZone <= redStopBuffer && distToZone > -closestZoneExtent;
-            return carIsAtStopZone || car.stoppedAtZone === closestZone.name;
+            const vehicleIsAtStopZone = distToZone <= redStopBuffer && distToZone > -closestZoneExtent;
+            return vehicleIsAtStopZone || vehicle.stoppedAtZone === closestZone.name;
         })();
 
         if (redLightStop) {
-            // Red-light stop always wins — overrides car-following.
-            if (car.stoppedAtZone !== closestZone.name) {
-                car.stoppedAtZone = closestZone.name;
-                console.log(`[STOPLICHT] Auto gestopt bij zone "${closestZone.name}" — licht is ROOD`);
+            if (vehicle.stoppedAtZone !== closestZone.name) {
+                vehicle.stoppedAtZone = closestZone.name;
+                console.log(`[STOPLICHT] ${vehicleLabel} gestopt bij zone "${closestZone.name}" — licht is ROOD`);
             }
-            // Send vehicleWaiting POST if not yet sent for this zone.
-            if (!car.sentZones.includes(closestZone.name)) {
-                car.sentZones.push(closestZone.name);
+            if (!vehicle.sentZones.includes(closestZone.name)) {
+                vehicle.sentZones.push(closestZone.name);
                 const zoneId = closestZone.name;
                 const payload = {
                     messages: [{ type: 'vehicleWaiting', message: { id: zoneId } }],
@@ -787,33 +820,33 @@ function update(time, delta) {
                 };
                 postToBackends(payload);
             }
-            car.setVelocity(0, 0);
-        } else if (closestCarAhead) {
-            const distanceToCarAhead = primaryAxisIsX
-                ? (movingPositive ? closestCarAhead.x - car.x : car.x - closestCarAhead.x)
-                : (movingPositive ? closestCarAhead.y - car.y : car.y - closestCarAhead.y);
-            if (distanceToCarAhead < minDistance) {
+            vehicle.setVelocity(0, 0);
+        } else if (closestVehicleAhead) {
+            const distanceToVehicleAhead = primaryAxisIsX
+                ? (movingPositive ? closestVehicleAhead.x - vehicle.x : vehicle.x - closestVehicleAhead.x)
+                : (movingPositive ? closestVehicleAhead.y - vehicle.y : vehicle.y - closestVehicleAhead.y);
+            if (distanceToVehicleAhead < minDistance) {
                 if (primaryAxisIsX) {
-                    const followVelocityX = closestCarAhead.body.velocity.x + (movingPositive ? -10 : 10);
-                    car.setVelocity(followVelocityX, desiredVelocityY);
+                    const followVelocityX = closestVehicleAhead.body.velocity.x + (movingPositive ? -10 : 10);
+                    vehicle.setVelocity(followVelocityX, desiredVelocityY);
                 } else {
-                    const followVelocityY = closestCarAhead.body.velocity.y + (movingPositive ? -10 : 10);
-                    car.setVelocity(desiredVelocityX, followVelocityY);
+                    const followVelocityY = closestVehicleAhead.body.velocity.y + (movingPositive ? -10 : 10);
+                    vehicle.setVelocity(desiredVelocityX, followVelocityY);
                 }
-            } else if (distanceToCarAhead > minDistance + 20) {
-                car.setVelocity(desiredVelocityX, desiredVelocityY);
+            } else if (distanceToVehicleAhead > minDistance + 20) {
+                vehicle.setVelocity(desiredVelocityX, desiredVelocityY);
             } else {
                 if (primaryAxisIsX) {
-                    car.setVelocity(closestCarAhead.body.velocity.x, desiredVelocityY);
+                    vehicle.setVelocity(closestVehicleAhead.body.velocity.x, desiredVelocityY);
                 } else {
-                    car.setVelocity(desiredVelocityX, closestCarAhead.body.velocity.y);
+                    vehicle.setVelocity(desiredVelocityX, closestVehicleAhead.body.velocity.y);
                 }
             }
         } else if (closestZone) {
             const distanceToStopLine = distanceToZone;
 
-            if (distanceToStopLine < 80 && distanceToStopLine > -closestZoneExtent && !car.sentZones.includes(closestZone.name)) {
-                car.sentZones.push(closestZone.name);
+            if (distanceToStopLine < 80 && distanceToStopLine > -closestZoneExtent && !vehicle.sentZones.includes(closestZone.name)) {
+                vehicle.sentZones.push(closestZone.name);
                 const zoneId = closestZone.name;
                 const payload = {
                     messages: [{ type: 'vehicleWaiting', message: { id: zoneId } }]
@@ -822,31 +855,38 @@ function update(time, delta) {
             }
 
             const shouldStop = zoneState === 'red' &&
-                (distanceToStopLine <= redStopBuffer || car.stoppedAtZone === closestZone.name);
+                (distanceToStopLine <= redStopBuffer || vehicle.stoppedAtZone === closestZone.name);
 
             if (shouldStop) {
-                if (car.stoppedAtZone !== closestZone.name) {
-                    car.stoppedAtZone = closestZone.name;
-                    console.log(`[STOPLICHT] Auto gestopt bij zone "${closestZone.name}" — licht is ROOD`);
+                if (vehicle.stoppedAtZone !== closestZone.name) {
+                    vehicle.stoppedAtZone = closestZone.name;
+                    console.log(`[STOPLICHT] ${vehicleLabel} gestopt bij zone "${closestZone.name}" — licht is ROOD`);
                 }
-                car.setVelocity(0, 0);
-            } else if (car.stoppedAtZone === closestZone.name && zoneState !== 'red') {
-                car.stoppedAtZone = null;
-                console.log(`[STOPLICHT] Zone "${closestZone.name}" is nu GROEN — auto rijdt weer`);
-                car.setVelocity(desiredVelocityX, desiredVelocityY);
+                vehicle.setVelocity(0, 0);
+            } else if (vehicle.stoppedAtZone === closestZone.name && zoneState !== 'red') {
+                vehicle.stoppedAtZone = null;
+                console.log(`[STOPLICHT] Zone "${closestZone.name}" is nu GROEN — ${vehicleLabel.toLowerCase()} rijdt weer`);
+                vehicle.setVelocity(desiredVelocityX, desiredVelocityY);
             } else if (zoneState !== 'red') {
-                car.setVelocity(desiredVelocityX, desiredVelocityY);
+                vehicle.setVelocity(desiredVelocityX, desiredVelocityY);
             }
             else if (zoneState === 'red' &&
                      distanceToStopLine <= redStopBuffer &&
                      distanceToStopLine > -closestZone.width) {
-                car.stoppedAtZone = closestZone.name;
-                car.setVelocity(0, 0);
+                vehicle.stoppedAtZone = closestZone.name;
+                vehicle.setVelocity(0, 0);
             } else {
-                car.setVelocity(desiredVelocityX, desiredVelocityY);
+                vehicle.setVelocity(desiredVelocityX, desiredVelocityY);
             }
         } else {
-            car.setVelocity(desiredVelocityX, desiredVelocityY);
+            vehicle.setVelocity(desiredVelocityX, desiredVelocityY);
         }
-    });
+    };
+
+    const updateVehicles = vehicles => {
+        vehicles.slice().forEach(vehicle => updateVehicle(vehicle, vehicles));
+    };
+
+    updateVehicles(cars);
+    updateVehicles(bikes);
 }

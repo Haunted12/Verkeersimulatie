@@ -76,32 +76,64 @@
         { "x": 1020, "y": 760 },
         { "x": 1600, "y": 680 }
       ]
+    },
+    {
+      "id": "bike-east-to-west-top",
+      "speed": 90,
+      "points": [
+        { "x": 1600, "y": 464 },
+        { "x": 0, "y": 464 }
+      ]
+    },
+    {
+      "id": "bike-west-to-east-bottom",
+      "speed": 90,
+      "points": [
+        { "x": 0, "y": 736 },
+        { "x": 1600, "y": 736 }
+      ]
     }
   ],
   "spawns": [
     {
       "routeId": "west-to-east-bottom",
-      "intervalMs": 25000
+      "intervalMs": 25000,
+      "type": "car"
     },
     {
       "routeId": "east-to-west-top",
-      "intervalMs": 5000
+      "intervalMs": 5000,
+      "type": "car"
     },
     {
       "routeId": "west-to-south",
-      "intervalMs": 15000
+      "intervalMs": 15000,
+      "type": "car"
     },
     {
       "routeId": "east-to-south",
-      "intervalMs": 15000
+      "intervalMs": 15000,
+      "type": "car"
     },
     {
       "routeId": "south-to-west-top",
-      "intervalMs": 15000
+      "intervalMs": 15000,
+      "type": "car"
     },
     {
       "routeId": "south-to-east",
-      "intervalMs": 15000
+      "intervalMs": 15000,
+      "type": "car"
+    },
+    {
+      "routeId": "bike-east-to-west-top",
+      "intervalMs": 8000,
+      "type": "bike"
+    },
+    {
+      "routeId": "bike-west-to-east-bottom",
+      "intervalMs": 8000,
+      "type": "bike"
     }
   ]
 }
