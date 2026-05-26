@@ -1,13 +1,11 @@
-const ip = "172.16.48.224";
-let port = 5280;
+const ip = "172.16.48.240";
+let port = 8266;
 
 const link = "http://"+ip+":"+port.toString() 
 const backendGetUrl = (typeof window !== 'undefined')
     ? '/data'
     : 'http://0.0.0.0:5501/data';
-const backendPostUrls = (typeof window !== 'undefined')
-    ? [link + "/post", '/post', link + "/Recieve", '/Recieve']
-    : [link + "/post", link + "/Recieve"];
+const backendPostUrls = [link + "/TrafficRequest"];
 let AllowPOST = true;
 const enableExplosions = false;
 
