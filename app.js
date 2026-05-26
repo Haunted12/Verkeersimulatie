@@ -483,10 +483,12 @@ function create() {
         ['east-to-south', ['3.1']],
         ['south-to-west-top', ['6.1']],
         ['south-to-east', ['4.1']],
-        ['bike-west-to-east-bottom', ['24.1']]
+        ['bike-west-to-east-bottom', ['24.1']],
+        ['bike-south-to-east', ['21.1']]
     ]);
     const routeStopZoneAxes = new Map([
-        ['east-to-south', 'x']
+        ['east-to-south', 'x'],
+        ['bike-south-to-east', 'y']
     ]);
     const spawnDefaultsByType = {
         car: {
@@ -690,6 +692,19 @@ function create() {
 
     const stopZone5Visual = this.add.rectangle(southArmLeft + laneWidth * 2.5, southStopZoneY, 80, 48, 0xe74c3c, 0.75);
     stopZoneVisuals.set('4.1', stopZone5Visual);
+
+    const rightBikeStopZoneX = rightVerticalBikePathX + verticalBikePathWidth / 2;
+    const stopZoneBikeRight = this.add.zone(rightBikeStopZoneX, southStopZoneY, verticalBikePathWidth, 48);
+    stopZoneBikeRight.name = '21.1';
+    stopZoneBikeRight.axis = 'y';
+    this.physics.world.enable(stopZoneBikeRight);
+    stopZoneBikeRight.body.setAllowGravity(false);
+    stopZoneBikeRight.body.moves = false;
+    this.stopZones.push(stopZoneBikeRight);
+    knownTrafficZones.add('21.1');
+
+    const stopZoneBikeRightVisual = this.add.rectangle(rightBikeStopZoneX, southStopZoneY, verticalBikePathWidth, 48, 0xe74c3c, 0.75);
+    stopZoneVisuals.set('21.1', stopZoneBikeRightVisual);
 
     syncTrafficLightStates(this);
 

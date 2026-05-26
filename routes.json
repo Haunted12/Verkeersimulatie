@@ -22,7 +22,7 @@
       "points": [
         { "x": 160, "y": 680 },
         { "x": 680, "y": 680 },
-        { "x": 660, "y": 700 },
+        { "x": 660, "y": 680 },
         { "x": 640, "y": 740 },
         { "x": 620, "y": 820 },
         { "x": 660, "y": 980 },
@@ -100,6 +100,24 @@
         { "x": 0, "y": 736 },
         { "x": 1600, "y": 736 }
       ]
+    },
+    {
+      "id": "bike-west-to-south",
+      "speed": 90,
+      "points": [
+        { "x": 0, "y": 736 },
+        { "x": 664, "y": 736 },
+        { "x": 664, "y": 1600 }
+      ]
+    },
+    {
+      "id": "bike-south-to-east",
+      "speed": 90,
+      "points": [
+        { "x": 936, "y": 1600 },
+        { "x": 936, "y": 736 },
+        { "x": 1600, "y": 736 }
+      ]
     }
   ],
   "spawns": [
@@ -141,6 +159,16 @@
     {
       "routeId": "bike-west-to-east-bottom",
       "intervalMs": 8000,
+      "type": "bike"
+    },
+    {
+      "routeId": "bike-west-to-south",
+      "intervalMs": 12000,
+      "type": "bike"
+    },
+    {
+      "routeId": "bike-south-to-east",
+      "intervalMs": 12000,
       "type": "bike"
     }
   ]
