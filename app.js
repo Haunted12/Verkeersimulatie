@@ -1,14 +1,14 @@
-const ip = "172.16.48.240";
-let port = 8266;
+const ip = "172.16.49.21";
+let port = 8000;
 
 const link = "http://"+ip+":"+port.toString() 
 const backendGetUrl = (typeof window !== 'undefined')
     ? '/data'
     : 'http://0.0.0.0:5501/data';
 // Verander tweede '/' naar backend doel
-const backendPostUrls = [link + "/TrafficRequest", '/post'];
+const backendPostUrls = [link + "/post", '/post'];
 let AllowPOST = true;
-const enableExplosions = true;
+const enableExplosions = false;
 
 function postToBackends(payload) {
     if (!AllowPOST) {
@@ -514,12 +514,12 @@ function create() {
     const spawnDefaultsByType = {
         car: {
             minGapMs: 3000,
-            spawnRadius: 120,
+            spawnRadius: 40,
             maxActive: 10
         },
         bike: {
             minGapMs: 2000,
-            spawnRadius: 80,
+            spawnRadius: 55,
             maxActive: 14
         }
     };
