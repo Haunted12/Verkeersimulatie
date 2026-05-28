@@ -513,14 +513,14 @@ function create() {
     ]);
     const spawnDefaultsByType = {
         car: {
-            minGapMs: 3000,
-            spawnRadius: 40,
+            minGapMs: 4000,
+            spawnRadius: 80,
             maxActive: 10
         },
         bike: {
-            minGapMs: 2000,
-            spawnRadius: 55,
-            maxActive: 14
+                minGapMs: 800,
+                spawnRadius: 28,
+                maxActive: 18
         }
     };
     this.lastSpawnByKey = new Map();
@@ -943,8 +943,8 @@ function update(time, delta) {
                 return (movingPositive ? other.y < closest.y : other.y > closest.y) ? other : closest;
             }) : null;
 
-        const minDistance = 160;
-        const redStopBuffer = 80;
+        const minDistance = vehicle.vehicleType === 'bike' ? 60 : 160;
+        const redStopBuffer = vehicle.vehicleType === 'bike' ? 40 : 80;
         const zoneState = closestZone ? getTrafficLightState(closestZone.name) : 'red';
         const distanceToZone = closestZone ? getZoneDistance(closestZone).distanceAhead : null;
         const closestZoneExtent = closestZone ? getZoneDistance(closestZone).zoneExtent : null;
