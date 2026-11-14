@@ -1,15 +1,44 @@
 <!DOCTYPE html>
-<html>
+<html lang="nl">
 <head>
-    <title>Verkeersimulatie</title>
-    <link rel="stylesheet" href="style.css">
-    <script src="//cdn.jsdelivr.net/npm/phaser@3.86.0/dist/phaser.js"></script>
-    <script src="app.js" defer></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Verkeersimulatie - Kruispunt Station Sneek</title>
+    <link rel="icon" href="/favicon.svg">
 </head>
 <body>
-<!-- <header>
+<header>
     <h1>Verkeersimulatie - Kruispunt Station Sneek</h1>
-</header> -->
-<div id="container"></div>
+    <div class="toolbar">
+        <span id="connection" class="pill">Verbinden…</span>
+        <span id="deaths">Deaths: 0</span>
+        <button id="view-toggle" type="button" aria-pressed="true">Toon 2D</button>
+        <button id="fullscreen" type="button">Volledig scherm</button>
+        <button id="presentation" type="button" aria-pressed="false">Presentatie</button>
+        <button id="ids-toggle" type="button" aria-pressed="false">Ids</button>
+    </div>
+</header>
+<div id="stage">
+    <div id="phaser-root"></div>
+    <canvas id="three-canvas"></canvas>
+    <div id="presets"></div>
+    <aside id="legend">
+        <p><i class="swatch green"></i> Groen licht</p>
+        <p><i class="swatch red"></i> Rood licht</p>
+        <p><i class="swatch gate-open"></i> Spoorboom open</p>
+        <p><i class="swatch gate-closed"></i> Spoorboom dicht</p>
+        <p><i class="swatch car"></i> Auto</p>
+        <p><i class="swatch van"></i> Bestelbus</p>
+        <p><i class="swatch truck"></i> Vrachtwagen</p>
+        <p><i class="swatch bus"></i> Bus</p>
+        <p><i class="swatch bike"></i> Fiets</p>
+        <p><i class="swatch cargo"></i> Bakfiets</p>
+        <p><i class="swatch scooter"></i> Scooter</p>
+        <p><i class="swatch train"></i> Trein</p>
+    </aside>
+    <p id="attract" hidden>Attract</p>
+    <div id="tooltip" hidden></div>
+</div>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>

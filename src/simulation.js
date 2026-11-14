@@ -1,29 +1,107 @@
-const ip = "172.16.49.21";
-let port = 8000;
+import Phaser from 'phaser';
+import {
+    laneWidth,
+    horizontalRoadTop,
+    horizontalRoadHeight,
+    horizontalRoadBottom,
+    southArmWidth,
+    southArmLeft,
+    southArmTop,
+    bikePathHeight,
+    bikePathTopY,
+    bikePathBottomY,
+    westStopLineX,
+    eastStopLineX
+} from './geometry.js';
+import {
+    backendGetUrl,
+    POLL_MS,
+    postToBackends,
+    vehicleWaitingPayload,
+    trainApproachPayload
+} from './protocol.js';
 
-const link = "http://"+ip+":"+port.toString() 
-const backendGetUrl = (typeof window !== 'undefined')
-    ? '/data'
-    : 'http://0.0.0.0:5501/data';
-// Verander tweede '/' naar backend doel
-const backendPostUrls = [link + "/post", '/post'];
-let AllowPOST = true;
-const enableExplosions = false;
+const enableExplosions = true;
+const CAR_PAINTS = [0xc0392b, 0x2980b9, 0xf1c40f, 0x16a085, 0x8e44ad, 0xe67e22];
+const BIKE_PAINTS = [0x1abc9c, 0xe74c3c, 0x2980b9, 0xf39c12, 0x8e44ad, 0x27ae60];
 
-function postToBackends(payload) {
-    if (!AllowPOST) {
-        console.log('[POST] Uitgeschakeld, payload niet verstuurd:', payload);
-        return;
+function isBikeClass(type) {
+    return type === 'bike' || type === 'scooter' || type === 'cargo';
+}
+
+function pickKind(routeType) {
+    const roll = Math.random();
+    if (routeType === 'bike') {
+        if (roll < 0.38) return 'scooter';
+        if (roll < 0.58) return 'cargo';
+        return 'bike';
     }
+    if (roll < 0.16) return 'bus';
+    if (roll < 0.30) return 'truck';
+    if (roll < 0.46) return 'van';
+    return 'car';
+}
 
-    backendPostUrls.forEach(url => {
-        console.log('[POST] Versturen naar', url, 'payload:', payload);
-        fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        }).catch(error => console.warn('POST mislukt:', url, error));
-    });
+let deathListener = () => {};
+let pollListener = () => {};
+let hoverListener = () => {};
+let frameListener = () => {};
+let hoverEnabled = false;
+let simSeq = 1;
+let activeScene = null;
+let renderEnabled = true;
+let originalRender = null;
+
+export function setDeathListener(fn) { deathListener = fn; }
+export function setPollListener(fn) { pollListener = fn; }
+export function setHoverListener(fn) { hoverListener = fn; }
+export function setFrameListener(fn) { frameListener = fn; }
+export function setHoverEnabled(on) { hoverEnabled = on; }
+export function getActiveScene() { return activeScene; }
+export function getDeathCount() { return deathCount; }
+
+export function describeVehicle(vehicle) {
+    if (!vehicle) return '';
+    const occupants = Number(vehicle.occupants) || 0;
+    const labels = {
+        bike: ['Fiets', 'fietser', 'fietsers'],
+        cargo: ['Bakfiets', 'fietser', 'fietsers'],
+        scooter: ['Scooter', 'rijder', 'rijders'],
+        bus: ['Bus', 'reiziger', 'reizigers'],
+        truck: ['Vrachtwagen', 'inzittende', 'inzittenden'],
+        van: ['Bestelbus', 'inzittende', 'inzittenden'],
+        train: ['Trein', 'reiziger', 'reizigers']
+    };
+    const label = labels[vehicle.vehicleType] || ['Auto', 'inzittende', 'inzittenden'];
+    const noun = occupants === 1 ? label[1] : label[2];
+    return `${label[0]} · ${occupants} ${noun}`;
+}
+
+function rollOccupants(type) {
+    if (type === 'bike' || type === 'cargo') return Math.random() < 0.15 ? 2 : 1;
+    if (type === 'scooter') return Math.random() < 0.25 ? 2 : 1;
+    if (type === 'truck') return Math.random() < 0.35 ? 2 : 1;
+    if (type === 'van') return 1 + Math.floor(Math.random() * 3);
+    if (type === 'bus') return 5 + Math.floor(Math.random() * 56);
+    if (type === 'train') return 20 + Math.floor(Math.random() * 181);
+    return 1 + Math.floor(Math.random() * 5);
+}
+
+function pairKey(a, b) {
+    const ia = a.simId ?? 0;
+    const ib = b.simId ?? 0;
+    return ia < ib ? ia + '|' + ib : ib + '|' + ia;
+}
+
+function scorePair(scene, a, b) {
+    if (!scene.scoredPairs) scene.scoredPairs = new Set();
+    const key = pairKey(a, b);
+    if (scene.scoredPairs.has(key)) return;
+    scene.scoredPairs.add(key);
+    const occA = Number(a.occupants) || 0;
+    const occB = Number(b.occupants) || 0;
+    incrementDeathCount(scene, occA + occB);
+    console.log('[BOTSING]', a.vehicleType || 'voertuig', occA, '+', b.vehicleType || 'voertuig', occB);
 }
 
 function spawnExplosion(scene, x, y) {
@@ -33,17 +111,35 @@ function spawnExplosion(scene, x, y) {
 
     const explosion = scene.add.sprite(x, y, 'explosion');
     explosion.setScale(0.25);
+    explosion.setDepth(1000);
     scene.time.delayedCall(2000, () => explosion.destroy());
+}
+
+function retireVehicle(scene, vehicle, list) {
+    scene.time.delayedCall(900, () => {
+        if (!vehicle || !vehicle.active) return;
+        const index = list.indexOf(vehicle);
+        if (index >= 0) list.splice(index, 1);
+        vehicle.destroy();
+    });
 }
 
 const config = {
     type: Phaser.AUTO,
+    parent: 'phaser-root',
     width: 1600,
     height: 1600,
+    backgroundColor: '#4c7a34',
+    scale: {
+        mode: Phaser.Scale.FIT,
+        autoCenter: Phaser.Scale.CENTER_BOTH,
+        width: 1600,
+        height: 1600
+    },
     physics: {
         default: 'arcade',
         arcade: {
-            debug: true
+            debug: false
         }
     },
     scene: {
@@ -52,6 +148,20 @@ const config = {
         update
     }
 };
+
+export function setSimulationRendering(enabled) {
+    renderEnabled = enabled;
+    const game = activeScene && activeScene.game;
+    const renderer = game && game.renderer;
+    if (!renderer || typeof renderer.render !== 'function') return;
+    if (!originalRender) originalRender = renderer.render.bind(renderer);
+    renderer.render = enabled ? originalRender : function skipRender() {};
+}
+
+export function createGame(parent) {
+    if (parent) config.parent = parent;
+    return new Phaser.Game(config);
+}
 
 let cars = [];
 let carsGroup;
@@ -68,6 +178,7 @@ function incrementDeathCount(scene, amount = 1) {
     if (deathCountText) {
         deathCountText.setText(`Deaths: ${deathCount}`);
     }
+    deathListener(deathCount);
 }
 
 function setCrossingLinesState(scene, state) {
@@ -143,6 +254,10 @@ function spawnTrain(scene, direction) {
     train.body.setImmovable(true);
     train.setVelocityY(scene.trainSpeed * direction);
     train.setCollideWorldBounds(false);
+    train.simId = simSeq++;
+    train.occupants = rollOccupants('train');
+    train.vehicleType = 'train';
+    train.paint = 0xf5f6fa;
     scene.train = train;
     scene.trainDirection = direction;
     scene.lastTrainSpawnAt = Date.now();
@@ -152,7 +267,7 @@ function spawnTrain(scene, direction) {
     });
 }
 
-function getTrafficLightState(zoneId) {
+export function getTrafficLightState(zoneId) {
     return trafficLightStates.get(zoneId) || 'red';
 }
 
@@ -190,10 +305,12 @@ async function syncTrafficLightStates(scene) {
         });
 
         if (!response.ok) {
+            pollListener(false);
             return;
         }
 
         const data = await response.json();
+        pollListener(true);
         const trafficLightStates = data.trafficLightStates || {};
         const crossingGateStates = data.crossingGateStates || {};
         const trainApproachStates = data.trainApproachStates || {};
@@ -210,12 +327,10 @@ async function syncTrafficLightStates(scene) {
             scheduleTrainApproach(scene, payload);
         });
     } catch (error) {
+        pollListener(false);
         console.warn('Kon verkeerslichtstatus niet ophalen:', error);
     }
 }
-
-
-const game = new Phaser.Game(config);
 
 function preload() {
     this.load.image('car', 'assets/car.png');
@@ -227,6 +342,9 @@ function preload() {
 }
 
 function create() {
+    activeScene = this;
+    this.scoredPairs = new Set();
+    setSimulationRendering(renderEnabled);
 
     const g = this.add.graphics();
 
@@ -235,18 +353,9 @@ function create() {
     g.fillRect(0, 0, 1600, 1600);
 
     // Weg (T-kruispunt): horizontaal (3 rijstroken) + zuidarm (3 rijstroken)
-    const laneWidth = 80;
-    const horizontalRoadHeight = laneWidth * 3; // 1 rijstrook west->oost, 2 rijstroken oost->west
-    const horizontalRoadTop = 480;
-    const horizontalRoadBottom = horizontalRoadTop + horizontalRoadHeight;
-
     g.fillStyle(0x3a3a3a, 1);
     g.fillRect(0, horizontalRoadTop, 1600, horizontalRoadHeight);
 
-    const southArmWidth = laneWidth * 3; // 3 rijstroken vanuit het zuiden
-    const southArmLeft = 800 - southArmWidth / 2;
-    const southOffset = 120; // ruimte voor fietspad tussen hoofdweg en zuidarm
-    const southArmTop = horizontalRoadBottom + southOffset;
     g.fillRect(southArmLeft, horizontalRoadBottom, southArmWidth, 1600 - horizontalRoadBottom);
 
     const drawDashedLine = (x1, y1, x2, y2, dashLength, gapLength) => {
@@ -273,9 +382,6 @@ function create() {
         }
     };
 
-    const bikePathHeight = 32;
-    const bikePathTopY = horizontalRoadTop - bikePathHeight;
-    const bikePathBottomY = horizontalRoadBottom;
     const bikePathColor = 0xc0392b;
     const bikePathCrossingColor = 0xe57373;
 
@@ -302,9 +408,6 @@ function create() {
     g.fillStyle(bikePathColor, 0.95);
     g.fillRect(leftVerticalBikePathX, verticalBikePathTop, verticalBikePathWidth, verticalBikePathHeight);
     g.fillRect(rightVerticalBikePathX, verticalBikePathTop, verticalBikePathWidth, verticalBikePathHeight);
-
-    const westStopLineX = 450;
-    const eastStopLineX = 1000;
 
     // Verdrijvingsvlak op westzijde: maak van 3 rijstroken effectief 2
     const hatchLeft = 0;
@@ -418,13 +521,8 @@ function create() {
     this.crossingLines = [leftLine, rightLine];
 
     deathCount = 0;
-    deathCountText = this.add.text(800, crossingCenterY - 80, `Deaths: ${deathCount}`, {
-        fontFamily: 'Arial, sans-serif',
-        fontSize: '24px',
-        color: '#ffffff',
-        stroke: '#000000',
-        strokeThickness: 3
-    }).setOrigin(0.5, 0.5);
+    deathCountText = null;
+    deathListener(deathCount);
 
     const trainIntervalMs = Math.max(1, 1) * 60 * 1000;
     this.time.addEvent({
@@ -441,18 +539,7 @@ function create() {
             const now = new Date();
             now.setSeconds(now.getSeconds() + 30);
             const expectedArrival = now.toISOString();
-            const payload = {
-                messages: [
-                    {
-                        type: 'trainApproach',
-                        message: {
-                            id: 'train-1',
-                            expectedArrival
-                        }
-                    }
-                ],
-                timestamp: new Date().toISOString()
-            };
+            const payload = trainApproachPayload(expectedArrival);
             postToBackends(payload);
             console.log('Trein-approach gepland:', payload);
         },
@@ -484,7 +571,11 @@ function create() {
         vehicleA.setVelocity(0, 0);
         vehicleB.setVelocity(0, 0);
         spawnExplosion(this, (vehicleA.x + vehicleB.x) / 2, (vehicleA.y + vehicleB.y) / 2);
-        incrementDeathCount(this, 1);
+        scorePair(this, vehicleA, vehicleB);
+        const listA = isBikeClass(vehicleA.vehicleType) ? bikes : cars;
+        const listB = isBikeClass(vehicleB.vehicleType) ? bikes : cars;
+        retireVehicle(this, vehicleA, listA);
+        retireVehicle(this, vehicleB, listB);
     };
 
     const canProcessVehicleCollision = (vehicleA, vehicleB) => {
@@ -562,6 +653,7 @@ function create() {
         }
 
         const spawnType = vehicleType === 'bike' ? 'bike' : 'car';
+        const kind = pickKind(spawnType);
         const spriteKey = spawnType === 'bike' ? 'bike' : 'car';
         const scale = spawnType === 'bike' ? 0.05 : 0.3;
         const speedMultiplier = spawnType === 'bike' ? 0.8 : 1;
@@ -580,7 +672,16 @@ function create() {
         vehicle.routePoints = route.points;
         vehicle.routeIndex = 1;
         vehicle.routeSpeed = (Number(route.speed) || 100) * speedMultiplier;
-        vehicle.vehicleType = spawnType;
+        vehicle.vehicleType = kind;
+        vehicle.simId = simSeq++;
+        vehicle.occupants = rollOccupants(kind);
+        if (kind === 'bus') vehicle.paint = 0xf4d03f;
+        else if (kind === 'truck') vehicle.paint = 0x34495e;
+        else if (kind === 'van') vehicle.paint = 0xd5d8dc;
+        else if (kind === 'cargo') vehicle.paint = 0xe67e22;
+        else if (isBikeClass(kind)) vehicle.paint = BIKE_PAINTS[vehicle.simId % BIKE_PAINTS.length];
+        else vehicle.paint = CAR_PAINTS[vehicle.simId % CAR_PAINTS.length];
+        if (kind !== 'car') vehicle.setTint(vehicle.paint);
         const spawnKey = `${route.id}:${spawnType}`;
         this.lastSpawnByKey.set(spawnKey, Date.now());
         if (spawnType === 'bike') {
@@ -727,14 +828,37 @@ function create() {
     const stopZoneBikeRightVisual = this.add.rectangle(rightBikeStopZoneX, southStopZoneY, verticalBikePathWidth, 48, 0xe74c3c, 0.75);
     stopZoneVisuals.set('21.1', stopZoneBikeRightVisual);
 
+    this.simCars = cars;
+    this.simBikes = bikes;
+
     syncTrafficLightStates(this);
 
     this.time.addEvent({
-        delay: 1000,
+        delay: POLL_MS,
         callback: () => syncTrafficLightStates(this),
         loop: true
     });
-    
+
+    this.events.on('postupdate', () => {
+        if (hoverEnabled && this.input && this.cameras && this.cameras.main) {
+            const pointer = this.input.activePointer;
+            const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+            const pool = cars.concat(bikes);
+            if (this.train && this.train.active) pool.push(this.train);
+            let best = null;
+            let bestDistance = 52;
+            for (const vehicle of pool) {
+                if (!vehicle.active) continue;
+                const distance = Phaser.Math.Distance.Between(world.x, world.y, vehicle.x, vehicle.y);
+                if (distance < bestDistance) {
+                    best = vehicle;
+                    bestDistance = distance;
+                }
+            }
+            hoverListener(best, pointer.x, pointer.y);
+        }
+        frameListener(this);
+    });
 }
 
 function update(time, delta) {
@@ -753,7 +877,8 @@ function update(time, delta) {
             car.hasCollided = true;
             car.setVelocity(0, 0);
             spawnExplosion(this, (car.x + train.x) / 2, (car.y + train.y) / 2);
-            incrementDeathCount(this, 1);
+            scorePair(this, car, train);
+            retireVehicle(this, car, cars);
         });
         this.physics.overlap(bikesGroup, this.train, (bike, train) => {
             if (!bike || !train) {
@@ -765,7 +890,8 @@ function update(time, delta) {
             bike.hasCollided = true;
             bike.setVelocity(0, 0);
             spawnExplosion(this, (bike.x + train.x) / 2, (bike.y + train.y) / 2);
-            incrementDeathCount(this, 1);
+            scorePair(this, bike, train);
+            retireVehicle(this, bike, bikes);
         });
     }
     if (this.train) {
@@ -778,6 +904,10 @@ function update(time, delta) {
         }
     }
     const updateVehicle = (vehicle, vehicles) => {
+        if (vehicle.hasCollided) {
+            vehicle.setVelocity(0, 0);
+            return;
+        }
         if (!Array.isArray(vehicle.routePoints) || vehicle.routePoints.length < 2) {
             vehicle.destroy();
             const nextVehicles = vehicles.filter(entry => entry !== vehicle);
@@ -943,12 +1073,13 @@ function update(time, delta) {
                 return (movingPositive ? other.y < closest.y : other.y > closest.y) ? other : closest;
             }) : null;
 
-        const minDistance = vehicle.vehicleType === 'bike' ? 60 : 160;
-        const redStopBuffer = vehicle.vehicleType === 'bike' ? 40 : 80;
+        const light = isBikeClass(vehicle.vehicleType);
+        const minDistance = light ? 60 : 160;
+        const redStopBuffer = light ? 40 : 80;
         const zoneState = closestZone ? getTrafficLightState(closestZone.name) : 'red';
         const distanceToZone = closestZone ? getZoneDistance(closestZone).distanceAhead : null;
         const closestZoneExtent = closestZone ? getZoneDistance(closestZone).zoneExtent : null;
-        const vehicleLabel = vehicle.vehicleType === 'bike' ? 'Fiets' : 'Auto';
+        const vehicleLabel = light ? 'Fiets' : 'Auto';
 
         const redLightStop = (() => {
             if (!closestZone || zoneState !== 'red') return false;
@@ -965,11 +1096,7 @@ function update(time, delta) {
             if (!vehicle.sentZones.includes(closestZone.name)) {
                 vehicle.sentZones.push(closestZone.name);
                 const zoneId = closestZone.name;
-                const payload = {
-                    messages: [{ type: 'vehicleWaiting', message: { id: zoneId } }],
-                    timestamp: new Date().toISOString()
-                };
-                postToBackends(payload);
+                postToBackends(vehicleWaitingPayload(zoneId, true));
             }
             vehicle.setVelocity(0, 0);
         } else if (closestVehicleAhead) {
@@ -999,10 +1126,7 @@ function update(time, delta) {
             if (distanceToStopLine < 80 && distanceToStopLine > -closestZoneExtent && !vehicle.sentZones.includes(closestZone.name)) {
                 vehicle.sentZones.push(closestZone.name);
                 const zoneId = closestZone.name;
-                const payload = {
-                    messages: [{ type: 'vehicleWaiting', message: { id: zoneId } }]
-                };
-                postToBackends(payload);
+                postToBackends(vehicleWaitingPayload(zoneId, false));
             }
 
             const shouldStop = zoneState === 'red' &&

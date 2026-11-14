@@ -3,7 +3,19 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "posttest": "node posttest.js",
-    "posttest.js": "node posttest.js"
+    "dev": "vite",
+    "build": "vite build && node scripts/copy-static.mjs",
+    "start": "node server.js",
+    "demo": "node demo-poster.mjs",
+    "demo:chaos": "node demo-poster.mjs --chaos",
+    "check-contract": "node scripts/check-contract.mjs",
+    "posttest": "node posttest.js"
+  },
+  "dependencies": {
+    "phaser": "3.86.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
   }
 }

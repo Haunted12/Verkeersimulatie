@@ -1,0 +1,29 @@
+{
+  "source": "Live capture from main before the 3D port, 2026-11-14. Timestamps vary; shapes do not.",
+  "urls": ["http://172.16.49.21:8000/post", "/post"],
+  "samples": [
+    {
+      "url": "http://172.16.49.21:8000/post",
+      "body": {
+        "messages": [{ "type": "vehicleWaiting", "message": { "id": "2.1" } }],
+        "timestamp": "2026-11-14T13:11:57.676Z"
+      }
+    },
+    {
+      "url": "/post",
+      "body": {
+        "messages": [{ "type": "vehicleWaiting", "message": { "id": "24.1" } }]
+      }
+    },
+    {
+      "url": "http://172.16.49.21:8000/post",
+      "body": {
+        "messages": [{
+          "type": "trainApproach",
+          "message": { "id": "train-1", "expectedArrival": "2026-11-14T13:13:18.469Z" }
+        }],
+        "timestamp": "2026-11-14T13:12:48.469Z"
+      }
+    }
+  ]
+}
