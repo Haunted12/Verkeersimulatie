@@ -13,8 +13,13 @@ const mime = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
-  '.json': 'application/json'
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon'
 };
+
+const distDir = path.join(process.cwd(), 'dist');
+const staticRoot = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : process.cwd();
 
 let trafficLightStates = {};
 let crossingGateStates = {};
@@ -122,7 +127,7 @@ const server = http.createServer((req, res) => {
   }
 
   let requestPath = pathname === '/' ? '/index.html' : pathname;
-  const filePath = path.join(process.cwd(), requestPath);
+  const filePath = path.join(staticRoot, requestPath);
 
   fs.readFile(filePath, (err, data) => {
     if (err) {
