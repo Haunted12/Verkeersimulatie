@@ -2,6 +2,7 @@
 // Speaks the existing POST /post contract on this machine's state broker.
 
 const base = process.env.DEMO_URL || 'http://127.0.0.1:5501';
+const chaos = process.argv.includes('--chaos');
 const ids = ['2.1', '3.1', '8.1', '4.1', '6.1', '32.1', '24.1', '21.1'];
 
 function sleep(ms) {
@@ -57,12 +58,25 @@ async function cycle() {
         { type: 'crossingGate', message: { id: 'rail-1', state: 'open' } }
     ], 2000);
 
-    await phase('conflicterende groene lichten', [
+    if (!chaos) return;
+
+    await phase('chaos: kruisende groenen', [
+        ...lights(['8.1', '2.1', '6.1', '4.1'])
+    ], 8000);
+
+    const openArrival = new Date(Date.now() + 1500).toISOString();
+    await phase('chaos: trein bij open boom', [
+        ...lights(['8.1', '3.1']),
+        { type: 'crossingGate', message: { id: 'rail-1', state: 'open' } },
+        { type: 'trainApproach', message: { id: 'train-demo', expectedArrival: openArrival } }
+    ], 8000);
+
+    await phase('chaos: alles groen', [
         ...lights(ids)
-    ], 20000);
+    ], 12000);
 }
 
-console.log('Demo-poster naar', base + '/post', '(uit tot je dit script start)');
+console.log('Demo-poster naar', base + '/post', chaos ? '(chaos aan)' : '(veilig, chaos uit)');
 for (;;) {
     await cycle();
 }

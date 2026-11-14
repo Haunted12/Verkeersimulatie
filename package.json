@@ -7,6 +7,7 @@
     "build": "vite build && node scripts/copy-static.mjs",
     "start": "node server.js",
     "demo": "node demo-poster.mjs",
+    "demo:chaos": "node demo-poster.mjs --chaos",
     "check-contract": "node scripts/check-contract.mjs",
     "posttest": "node posttest.js"
   },

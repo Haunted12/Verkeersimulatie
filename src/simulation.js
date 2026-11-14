@@ -21,8 +21,26 @@ import {
     trainApproachPayload
 } from './protocol.js';
 
-const enableExplosions = false;
+const enableExplosions = true;
 const CAR_PAINTS = [0xc0392b, 0x2980b9, 0xf1c40f, 0x16a085, 0x8e44ad, 0xe67e22];
+const BIKE_PAINTS = [0x1abc9c, 0xe74c3c, 0x2980b9, 0xf39c12, 0x8e44ad, 0x27ae60];
+
+function isBikeClass(type) {
+    return type === 'bike' || type === 'scooter' || type === 'cargo';
+}
+
+function pickKind(routeType) {
+    const roll = Math.random();
+    if (routeType === 'bike') {
+        if (roll < 0.38) return 'scooter';
+        if (roll < 0.58) return 'cargo';
+        return 'bike';
+    }
+    if (roll < 0.16) return 'bus';
+    if (roll < 0.30) return 'truck';
+    if (roll < 0.46) return 'van';
+    return 'car';
+}
 
 let deathListener = () => {};
 let pollListener = () => {};
@@ -45,17 +63,26 @@ export function getDeathCount() { return deathCount; }
 export function describeVehicle(vehicle) {
     if (!vehicle) return '';
     const occupants = Number(vehicle.occupants) || 0;
-    if (vehicle.vehicleType === 'bike') {
-        return `Fiets · ${occupants} ${occupants === 1 ? 'fietser' : 'fietsers'}`;
-    }
-    if (vehicle.vehicleType === 'train') {
-        return `Trein · ${occupants} reizigers`;
-    }
-    return `Auto · ${occupants} inzittenden`;
+    const labels = {
+        bike: ['Fiets', 'fietser', 'fietsers'],
+        cargo: ['Bakfiets', 'fietser', 'fietsers'],
+        scooter: ['Scooter', 'rijder', 'rijders'],
+        bus: ['Bus', 'reiziger', 'reizigers'],
+        truck: ['Vrachtwagen', 'inzittende', 'inzittenden'],
+        van: ['Bestelbus', 'inzittende', 'inzittenden'],
+        train: ['Trein', 'reiziger', 'reizigers']
+    };
+    const label = labels[vehicle.vehicleType] || ['Auto', 'inzittende', 'inzittenden'];
+    const noun = occupants === 1 ? label[1] : label[2];
+    return `${label[0]} · ${occupants} ${noun}`;
 }
 
 function rollOccupants(type) {
-    if (type === 'bike') return Math.random() < 0.15 ? 2 : 1;
+    if (type === 'bike' || type === 'cargo') return Math.random() < 0.15 ? 2 : 1;
+    if (type === 'scooter') return Math.random() < 0.25 ? 2 : 1;
+    if (type === 'truck') return Math.random() < 0.35 ? 2 : 1;
+    if (type === 'van') return 1 + Math.floor(Math.random() * 3);
+    if (type === 'bus') return 5 + Math.floor(Math.random() * 56);
     if (type === 'train') return 20 + Math.floor(Math.random() * 181);
     return 1 + Math.floor(Math.random() * 5);
 }
@@ -84,7 +111,17 @@ function spawnExplosion(scene, x, y) {
 
     const explosion = scene.add.sprite(x, y, 'explosion');
     explosion.setScale(0.25);
+    explosion.setDepth(1000);
     scene.time.delayedCall(2000, () => explosion.destroy());
+}
+
+function retireVehicle(scene, vehicle, list) {
+    scene.time.delayedCall(900, () => {
+        if (!vehicle || !vehicle.active) return;
+        const index = list.indexOf(vehicle);
+        if (index >= 0) list.splice(index, 1);
+        vehicle.destroy();
+    });
 }
 
 const config = {
@@ -535,6 +572,10 @@ function create() {
         vehicleB.setVelocity(0, 0);
         spawnExplosion(this, (vehicleA.x + vehicleB.x) / 2, (vehicleA.y + vehicleB.y) / 2);
         scorePair(this, vehicleA, vehicleB);
+        const listA = isBikeClass(vehicleA.vehicleType) ? bikes : cars;
+        const listB = isBikeClass(vehicleB.vehicleType) ? bikes : cars;
+        retireVehicle(this, vehicleA, listA);
+        retireVehicle(this, vehicleB, listB);
     };
 
     const canProcessVehicleCollision = (vehicleA, vehicleB) => {
@@ -612,6 +653,7 @@ function create() {
         }
 
         const spawnType = vehicleType === 'bike' ? 'bike' : 'car';
+        const kind = pickKind(spawnType);
         const spriteKey = spawnType === 'bike' ? 'bike' : 'car';
         const scale = spawnType === 'bike' ? 0.05 : 0.3;
         const speedMultiplier = spawnType === 'bike' ? 0.8 : 1;
@@ -630,10 +672,16 @@ function create() {
         vehicle.routePoints = route.points;
         vehicle.routeIndex = 1;
         vehicle.routeSpeed = (Number(route.speed) || 100) * speedMultiplier;
-        vehicle.vehicleType = spawnType;
+        vehicle.vehicleType = kind;
         vehicle.simId = simSeq++;
-        vehicle.occupants = rollOccupants(spawnType);
-        vehicle.paint = spawnType === 'bike' ? 0x1abc9c : CAR_PAINTS[vehicle.simId % CAR_PAINTS.length];
+        vehicle.occupants = rollOccupants(kind);
+        if (kind === 'bus') vehicle.paint = 0xf4d03f;
+        else if (kind === 'truck') vehicle.paint = 0x34495e;
+        else if (kind === 'van') vehicle.paint = 0xd5d8dc;
+        else if (kind === 'cargo') vehicle.paint = 0xe67e22;
+        else if (isBikeClass(kind)) vehicle.paint = BIKE_PAINTS[vehicle.simId % BIKE_PAINTS.length];
+        else vehicle.paint = CAR_PAINTS[vehicle.simId % CAR_PAINTS.length];
+        if (kind !== 'car') vehicle.setTint(vehicle.paint);
         const spawnKey = `${route.id}:${spawnType}`;
         this.lastSpawnByKey.set(spawnKey, Date.now());
         if (spawnType === 'bike') {
@@ -830,6 +878,7 @@ function update(time, delta) {
             car.setVelocity(0, 0);
             spawnExplosion(this, (car.x + train.x) / 2, (car.y + train.y) / 2);
             scorePair(this, car, train);
+            retireVehicle(this, car, cars);
         });
         this.physics.overlap(bikesGroup, this.train, (bike, train) => {
             if (!bike || !train) {
@@ -842,6 +891,7 @@ function update(time, delta) {
             bike.setVelocity(0, 0);
             spawnExplosion(this, (bike.x + train.x) / 2, (bike.y + train.y) / 2);
             scorePair(this, bike, train);
+            retireVehicle(this, bike, bikes);
         });
     }
     if (this.train) {
@@ -854,6 +904,10 @@ function update(time, delta) {
         }
     }
     const updateVehicle = (vehicle, vehicles) => {
+        if (vehicle.hasCollided) {
+            vehicle.setVelocity(0, 0);
+            return;
+        }
         if (!Array.isArray(vehicle.routePoints) || vehicle.routePoints.length < 2) {
             vehicle.destroy();
             const nextVehicles = vehicles.filter(entry => entry !== vehicle);
@@ -1019,12 +1073,13 @@ function update(time, delta) {
                 return (movingPositive ? other.y < closest.y : other.y > closest.y) ? other : closest;
             }) : null;
 
-        const minDistance = vehicle.vehicleType === 'bike' ? 60 : 160;
-        const redStopBuffer = vehicle.vehicleType === 'bike' ? 40 : 80;
+        const light = isBikeClass(vehicle.vehicleType);
+        const minDistance = light ? 60 : 160;
+        const redStopBuffer = light ? 40 : 80;
         const zoneState = closestZone ? getTrafficLightState(closestZone.name) : 'red';
         const distanceToZone = closestZone ? getZoneDistance(closestZone).distanceAhead : null;
         const closestZoneExtent = closestZone ? getZoneDistance(closestZone).zoneExtent : null;
-        const vehicleLabel = vehicle.vehicleType === 'bike' ? 'Fiets' : 'Auto';
+        const vehicleLabel = light ? 'Fiets' : 'Auto';
 
         const redLightStop = (() => {
             if (!closestZone || zoneState !== 'red') return false;

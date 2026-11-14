@@ -49,4 +49,12 @@ Alleen als de backend van je klasgenoot **niet** draait:
 node demo-poster.mjs
 ```
 
-Dit script start niet vanzelf. Het post dezelfde JSON naar `http://127.0.0.1:5501/post` (lichten per id, spoorboom open/dicht, een trein). Zet het uit zodra de echte backend meedoet, anders overschrijven ze dezelfde ids.
+Dit script start niet vanzelf. Het post dezelfde JSON naar `http://127.0.0.1:5501/post` (lichten per id, spoorboom open/dicht, een trein). Per id is er maar één groen licht, en de spoorboom gaat dicht voordat de trein komt. Zet het uit zodra de echte backend meedoet, anders overschrijven ze dezelfde ids.
+
+Botsingen zijn een aparte optie. Die zet af en toe kruisende groene lichten aan, en stuurt een trein terwijl de spoorboom open blijft:
+
+```bash
+node demo-poster.mjs --chaos
+```
+
+Ook dat gebruikt alleen de bestaande berichttypes. De pagina zelf start dit niet.

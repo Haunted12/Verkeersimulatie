@@ -92,7 +92,12 @@ body.presentation #deaths { display: none; }
 .swatch.gate-open { background: #2ecc71; }
 .swatch.gate-closed { background: #e74c3c; }
 .swatch.car { background: #c0392b; }
+.swatch.van { background: #d5d8dc; }
+.swatch.truck { background: #34495e; }
+.swatch.bus { background: #f4d03f; }
 .swatch.bike { background: #1abc9c; }
+.swatch.cargo { background: #e67e22; }
+.swatch.scooter { background: #95a5a6; }
 .swatch.train { background: #dfe6e9; }
 #attract {
     position: absolute;
